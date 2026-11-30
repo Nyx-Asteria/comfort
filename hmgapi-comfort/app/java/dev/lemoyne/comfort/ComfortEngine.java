@@ -11,6 +11,7 @@ import hmgapi.client.HmgApi;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -27,7 +28,11 @@ import java.util.Map;
  */
 public final class ComfortEngine {
     private static final String TAG = "HmgComfort";
+    private static final String MOD_ID = "hmgapi-comfort";
     private static final String HW_PREFS = "comfort_hw_caps";
+    private static final File STATE_FILE = new File("/data/hmgapi/public/state.json");
+    private static final File OPENLINK_BT_FILE = new File("/dev/.openlink-bt");
+    private static final long COLD_BOOT_UPTIME_GUARD_MS = 26_000L;
     static final String[] READ_KEYS = {
         "hv.ready", "gear.park", "charging", "outside_temp_f", "outside_temp", "wheel_heat",
         "seat_heat.driver", "seat_heat.passenger", "seat_heat.rear_left", "seat_heat.rear_right",
@@ -49,6 +54,7 @@ public final class ComfortEngine {
         public final String lastWelcomeStatus;
         public final boolean connected;
         public final boolean metricUnits;
+        public final long configSeq;
 
         Snapshot(
                 ComfortConfig config,
@@ -60,7 +66,7 @@ public final class ComfortEngine {
                 String lastWelcomeStatus,
                 boolean connected) {
             this(config, readings, passengerPresence, cabinState, seatCaps,
-                    lastClimateStatus, lastWelcomeStatus, connected, false);
+                    lastClimateStatus, lastWelcomeStatus, connected, false, 0L);
         }
 
         Snapshot(
@@ -73,6 +79,21 @@ public final class ComfortEngine {
                 String lastWelcomeStatus,
                 boolean connected,
                 boolean metricUnits) {
+            this(config, readings, passengerPresence, cabinState, seatCaps,
+                    lastClimateStatus, lastWelcomeStatus, connected, metricUnits, 0L);
+        }
+
+        Snapshot(
+                ComfortConfig config,
+                Map<String, String> readings,
+                OccupantSignalProbe.PassengerPresence passengerPresence,
+                OccupantSignalProbe.CabinState cabinState,
+                OccupantSignalProbe.SeatCapabilities seatCaps,
+                String lastClimateStatus,
+                String lastWelcomeStatus,
+                boolean connected,
+                boolean metricUnits,
+                long configSeq) {
             this.config = config;
             this.readings = readings;
             this.passengerPresence = passengerPresence == null
@@ -88,6 +109,7 @@ public final class ComfortEngine {
             this.lastWelcomeStatus = lastWelcomeStatus;
             this.connected = connected;
             this.metricUnits = metricUnits;
+            this.configSeq = configSeq;
         }
     }
 
@@ -185,7 +207,13 @@ public final class ComfortEngine {
     private volatile boolean forceWelcomeRun;
     private volatile boolean mobisAwake = true;
     private volatile boolean uiForeground;
+    private final Object wakeLock = new Object();
+    private final ComfortPolicy.SettingsSyncGuard syncGuard =
+            new ComfortPolicy.SettingsSyncGuard();
+    private boolean wakeSignaled;
+    private boolean lastPublicStateDisabled;
     private Thread worker;
+    private Thread saveWorker;
     private int welcomeAttempts;
     private int outOfParkWelcomeChecks;
     private int tempTimeoutRetries;
@@ -198,6 +226,8 @@ public final class ComfortEngine {
         this.appContext = appContext;
         this.seatCaps = loadCachedSeatCapabilities(appContext);
         this.tempUnit = loadCachedTempUnit(appContext);
+        refreshFromPublicStateFile();
+        this.reloadSettings = true;
     }
 
     private static OccupantSignalProbe.SeatCapabilities loadCachedSeatCapabilities(Context ctx) {
@@ -287,7 +317,9 @@ public final class ComfortEngine {
     }
 
     public synchronized void stop() {
+        flushPendingSettingsSave();
         running = false;
+        wakeWorker();
         if (worker != null) {
             worker.interrupt();
             worker = null;
@@ -307,10 +339,107 @@ public final class ComfortEngine {
         }
     }
 
+    public long getConfigSeq() {
+        return syncGuard.getConfigSeq();
+    }
+
     public Snapshot snapshot() {
-        return new Snapshot(config, new LinkedHashMap<String, String>(lastReadings),
+        ComfortConfig cfg;
+        long seq;
+        synchronized (syncGuard) {
+            cfg = config;
+            seq = syncGuard.getConfigSeq();
+        }
+        return new Snapshot(cfg, new LinkedHashMap<String, String>(lastReadings),
                 lastPassengerPresence, lastCabinState, seatCaps,
-                lastClimateStatus, lastWelcomeStatus, connected, isMetricUnits());
+                lastClimateStatus, lastWelcomeStatus, connected, isMetricUnits(), seq);
+    }
+
+    /**
+     * Updates in-memory configuration immediately on UI edit and schedules a single
+     * debounced {@code setting-set} write so rapid stepper taps never snap back or
+     * spawn concurrent {@code Engine publish-state} Dalvik forks.
+     */
+    public void applyUserConfig(ComfortConfig next) {
+        if (next == null) return;
+        synchronized (syncGuard) {
+            this.config = next;
+            this.reloadSettings = false;
+            syncGuard.onLocalEdit(next, SystemClock.elapsedRealtime());
+            ensureSaveWorkerLocked();
+            syncGuard.notifyAll();
+        }
+    }
+
+    public void flushPendingSettingsSave() {
+        synchronized (syncGuard) {
+            if (!syncGuard.hasPendingOrInFlightSave()) {
+                return;
+            }
+            syncGuard.requestImmediateFlush(SystemClock.elapsedRealtime());
+            ensureSaveWorkerLocked();
+            syncGuard.notifyAll();
+        }
+    }
+
+    private void ensureSaveWorkerLocked() {
+        if (saveWorker != null && saveWorker.isAlive()) {
+            return;
+        }
+        saveWorker = new Thread("ComfortSettingsSaver") {
+            @Override
+            public void run() {
+                runSaveLoop();
+            }
+        };
+        saveWorker.setDaemon(true);
+        saveWorker.start();
+    }
+
+    private void runSaveLoop() {
+        while (true) {
+            ComfortConfig toWrite;
+            synchronized (syncGuard) {
+                long waitMs = syncGuard.msUntilNextSave(SystemClock.elapsedRealtime());
+                if (waitMs < 0L) {
+                    saveWorker = null;
+                    return;
+                }
+                if (waitMs > 0L) {
+                    try {
+                        syncGuard.wait(waitMs);
+                    } catch (InterruptedException ignored) {
+                    }
+                    continue;
+                }
+                toWrite = syncGuard.takeDueSave(SystemClock.elapsedRealtime());
+                if (toWrite == null) {
+                    continue;
+                }
+            }
+
+            try {
+                JSONObject payload = toJson(toWrite);
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    try {
+                        HmgApi.connect().timeout(3000).saveSettings(payload);
+                        break;
+                    } catch (Throwable err) {
+                        if (attempt == 0 && syncGuard.msUntilNextSave(SystemClock.elapsedRealtime()) < 0L) {
+                            sleepQuietly(300);
+                        } else {
+                            Log.w(TAG, "[hmgapi-comfort] settings save failed: " + err);
+                        }
+                    }
+                }
+            } catch (Throwable err) {
+                Log.w(TAG, "[hmgapi-comfort] settings encode failed: " + err);
+            } finally {
+                synchronized (syncGuard) {
+                    syncGuard.onSaveFinished(SystemClock.elapsedRealtime());
+                }
+            }
+        }
     }
 
     public void setUiForeground(boolean foreground) {
@@ -354,6 +483,17 @@ public final class ComfortEngine {
     }
 
     public void requestSettingsReload() {
+        if (syncGuard.hasPendingOrInFlightSave()) {
+            return;
+        }
+        reloadSettings = true;
+        wakeWorker();
+    }
+
+    public void onExternalStateChanged() {
+        if (syncGuard.isSettlingLocalSave(SystemClock.elapsedRealtime())) {
+            return;
+        }
         reloadSettings = true;
         wakeWorker();
     }
@@ -407,14 +547,89 @@ public final class ComfortEngine {
         return cabin;
     }
 
-    private synchronized void wakeWorker() {
-        if (worker != null) worker.interrupt();
+    private void wakeWorker() {
+        synchronized (wakeLock) {
+            wakeSignaled = true;
+            wakeLock.notifyAll();
+        }
+    }
+
+    private void waitQuietly(long ms) {
+        if (ms <= 0L) return;
+        synchronized (wakeLock) {
+            if (!wakeSignaled && running) {
+                try {
+                    wakeLock.wait(ms);
+                } catch (InterruptedException ignored) {
+                }
+            }
+            wakeSignaled = false;
+        }
+    }
+
+    private boolean refreshFromPublicStateFile() {
+        long mtime = STATE_FILE.isFile() ? STATE_FILE.lastModified() : 0L;
+        if (mtime <= 0L) return false;
+        if (!syncGuard.hasPublicStateMtimeChanged(mtime)) {
+            return lastPublicStateDisabled;
+        }
+        long seqBefore = syncGuard.getConfigSeq();
+        String raw = ComfortPolicy.readSmallTextFile(STATE_FILE.getAbsolutePath());
+        if (raw.isEmpty()) return false;
+        syncGuard.recordPublicStateMtime(mtime);
+        lastPublicStateDisabled = ComfortPolicy.isModDisabledInPublicState(raw, MOD_ID);
+        if (lastPublicStateDisabled) {
+            return true;
+        }
+        if (!syncGuard.canApplyPublicStateSettings(SystemClock.elapsedRealtime(), seqBefore)) {
+            return false;
+        }
+        try {
+            JSONObject root = new JSONObject(raw);
+            JSONObject mods = root.optJSONObject("mods");
+            JSONObject mod = mods == null ? null : mods.optJSONObject(MOD_ID);
+            JSONObject s = mod == null ? null : mod.optJSONObject("settings");
+            if (s != null) {
+                ComfortConfig parsed = parseConfig(s);
+                synchronized (syncGuard) {
+                    if (syncGuard.canApplyPublicStateSettings(SystemClock.elapsedRealtime(), seqBefore)) {
+                        config = parsed;
+                        syncGuard.onExternalSettingsApplied();
+                        reloadSettings = false;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private void loop() {
         Log.i(TAG, "[hmgapi-comfort] background coordinator started");
+        boolean firstColdTick = true;
         while (running) {
             try {
+                // Dormant standby: zero @hmgapi IPC and zero OEM Binder queries while screen is off / silent wake
+                boolean darkStandby = !uiForeground
+                        && !forceClimateRun
+                        && !forceWelcomeRun
+                        && !"1".equals(lastReadings.get("hv.ready"))
+                        && (OPENLINK_BT_FILE.isFile() || (!mobisAwake && !isDisplayOn()));
+                if (darkStandby) {
+                    waitQuietly(15_000L);
+                    continue;
+                }
+
+                // Honor the cold-boot AA/CarPlay connection runway unless the Comfort UI is open
+                if (!uiForeground
+                        && !forceClimateRun
+                        && !forceWelcomeRun
+                        && SystemClock.elapsedRealtime() < COLD_BOOT_UPTIME_GUARD_MS
+                        && !ComfortPolicy.isProjectionTcpConnected()) {
+                    waitQuietly(2000L);
+                    continue;
+                }
+
                 long now = SystemClock.elapsedRealtime();
                 long sleepGap = now - SystemClock.uptimeMillis();
                 long wakeSeq = WelcomeDaemon.readWakeSeq();
@@ -436,6 +651,22 @@ public final class ComfortEngine {
                 welcomeTracker.onSuspendCheck(sleepGap, now);
                 welcomeTracker.onWakeSeqCheck(wakeSeq, now);
 
+                if (refreshFromPublicStateFile()) {
+                    connected = false;
+                    notifyListeners();
+                    waitQuietly(5000L);
+                    continue;
+                }
+
+                if (firstColdTick) {
+                    firstColdTick = false;
+                    if (!forceWelcomeRun && occupancyClient.pingDaemon()) {
+                        // WelcomeDaemon already owns cold-boot dismissal; skip duplicate @hmgapi command
+                        welcomeTracker.markDone();
+                        lastWelcomeStatus = stamp("Dismissed on start (fast-path)");
+                    }
+                }
+
                 if (seatCaps.frontVent == -1 || seatCaps.rearLeftHeat == -1 || seatCaps.rearRightHeat == -1
                         || tempUnit == OccupantSignalProbe.TEMP_UNIT_UNKNOWN) {
                     OccupantSignalProbe.CabinState earlyCabin = occupancyClient.queryCabinState();
@@ -446,47 +677,67 @@ public final class ComfortEngine {
                 }
 
                 HmgApi api = HmgApi.connect().timeout(5000);
-                HmgApi.Result who;
-                try {
-                    who = api.call("whoami");
-                } catch (IOException e) {
-                    connected = false;
-                    notifyListeners();
-                    sleepQuietly(1200);
-                    continue;
+                if (!connected) {
+                    HmgApi.Result who;
+                    try {
+                        who = api.call("whoami");
+                    } catch (IOException e) {
+                        connected = false;
+                        notifyListeners();
+                        waitQuietly(1500L);
+                        continue;
+                    }
+                    String whoText = who.text == null ? "" : who.text.trim();
+                    if (who.code == 13) {
+                        connected = false;
+                        notifyListeners();
+                        waitQuietly(5000L);
+                        continue;
+                    }
+                    if (who.code != 0 || "root".equals(whoText) || whoText.isEmpty()) {
+                        // Transient hmgapid MAX_WORKERS busy (code 75): back off briefly without dropping state
+                        waitQuietly(800L);
+                        continue;
+                    }
+                    connected = true;
                 }
-                String whoText = who.text == null ? "" : who.text.trim();
-                if (who.code == 13) {
-                    connected = false;
-                    notifyListeners();
-                    sleepQuietly(5000);
-                    continue;
-                }
-                if (who.code != 0 || "root".equals(whoText) || whoText.isEmpty()) {
-                    // Transient hmgapid MAX_WORKERS busy (code 75): back off briefly without dropping state
-                    sleepQuietly(800);
-                    continue;
-                }
-                connected = true;
 
                 if (reloadSettings) {
-                    try {
-                        config = parseConfig(api.settings());
+                    if (syncGuard.hasPendingOrInFlightSave()) {
                         reloadSettings = false;
-                    } catch (IOException e) {
-                        Log.w(TAG, "[hmgapi-comfort] settings read retry later: " + e);
+                    } else {
+                        long seqBefore = syncGuard.getConfigSeq();
+                        try {
+                            ComfortConfig parsed = parseConfig(api.settings());
+                            synchronized (syncGuard) {
+                                if (syncGuard.canApplyDirectSettings(seqBefore)) {
+                                    config = parsed;
+                                    syncGuard.onExternalSettingsApplied();
+                                }
+                                reloadSettings = false;
+                            }
+                        } catch (IOException e) {
+                            Log.w(TAG, "[hmgapi-comfort] settings read retry later: " + e);
+                        }
                     }
                 }
 
-                // 1. Startup safety notice auto-dismiss BEFORE vehicle telemetry read so IPC latency never delays it
+                // 1. Startup safety notice fallback dismissal (give WelcomeDaemon 600 ms head start on wake)
+                int effectiveWelcomeDelay = Math.max(config.welcomeDelayMs, 600);
                 if (forceWelcomeRun || (config.welcomeDismiss
-                        && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), config.welcomeDelayMs))) {
+                        && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), effectiveWelcomeDelay))) {
                     boolean manual = forceWelcomeRun;
                     forceWelcomeRun = false;
                     handleWelcome(api, manual);
                 }
 
-                OccupantSignalProbe.CabinState cabin = readMergedTelemetry(api);
+                OccupantSignalProbe.CabinState cabin;
+                try {
+                    cabin = readMergedTelemetry(api);
+                } catch (IOException e) {
+                    connected = false;
+                    throw e;
+                }
                 Map<String, String> v = lastReadings;
 
                 if (cabin.mobisSleeping == 1) {
@@ -553,12 +804,14 @@ public final class ComfortEngine {
                 notifyListeners();
                 long pollSleepMs = (config.welcomeDismiss && welcomeTracker.isPending())
                         ? 400L
-                        : ((uiForeground || showingAccStandbyNote) ? 1200L : 2500L);
-                sleepQuietly(pollSleepMs);
+                        : ((uiForeground || showingAccStandbyNote)
+                                ? 1200L
+                                : (driveTracker.isCompleted() ? 3500L : 2500L));
+                waitQuietly(pollSleepMs);
             } catch (Throwable t) {
                 Log.w(TAG, "[hmgapi-comfort] loop error: " + t);
                 notifyListeners();
-                sleepQuietly(1500);
+                waitQuietly(1500L);
             }
         }
         Log.i(TAG, "[hmgapi-comfort] background coordinator stopped");

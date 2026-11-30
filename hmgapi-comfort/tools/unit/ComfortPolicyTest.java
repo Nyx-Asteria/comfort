@@ -679,6 +679,148 @@ public final class ComfortPolicyTest {
                 "Passenger detected (30°C): passenger vent medium -> seat_vent passenger medium",
                 metricBoarding.summary + " -> " + actions(metricBoarding.actions));
 
+        // 24. Cold-boot projection runway, silent dark-standby gating, /proc/net/tcp & public state.json
+        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, standalone) stays silent to preserve startup_notice",
+                true, ComfortPolicy.isSilentParkedStandby(false, 6, 1, 1));
+        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, with standby marker) stays silent",
+                true, ComfortPolicy.isSilentParkedStandby(true, 6, 1, 1));
+        check("Silent standby: pressing Start after Remote Climate (pwrSt=0, mobisSleeping=0, ignOn=1) wakes immediately",
+                false, ComfortPolicy.isSilentParkedStandby(false, 0, 0, 1));
+        check("Silent standby: active drive with Radio/AV-Off (pwrSt=0, mobisSleeping=1, ignOn=1) stays active",
+                false, ComfortPolicy.isSilentParkedStandby(false, 0, 1, 1));
+        check("Silent standby: active drive (pwrSt=0, ignOn=1) overrides stale standby marker",
+                false, ComfortPolicy.isSilentParkedStandby(true, 0, 0, 1));
+        check("Silent standby: OpenLink /dev/.openlink-bt marker suppresses parked silent wake",
+                true, ComfortPolicy.isSilentParkedStandby(true, -1, 0, 0));
+        check("Silent standby: Mobis BlackScreen/AV-Off (mobisSleeping=1, ignOn=0) is silent",
+                true, ComfortPolicy.isSilentParkedStandby(false, 1, 1, 0));
+        check("Silent standby: Micom DELAY_MODE (6) with unknown screen (-1) is silent",
+                true, ComfortPolicy.isSilentParkedStandby(false, 6, -1, 0));
+        check("Silent standby: Micom DELAY_MODE (6) with confirmed awake screen (0) allows welcome dismiss",
+                false, ComfortPolicy.isSilentParkedStandby(false, 6, 0, 0));
+        check("Silent standby: normal driver entry (power=1, mobisSleeping=0, ignOn=0) is active",
+                false, ComfortPolicy.isSilentParkedStandby(false, 1, 0, 0));
+
+        check("Cold-boot runway: waits while < 12 s and no projection/UI",
+                false, ComfortPolicy.isColdBootRunwayReady(15_000L, 10_000L, ComfortPolicy.COLD_BOOT_RUNWAY_MS, false, false));
+        check("Cold-boot runway: ready at >= 12 s even without phone",
+                true, ComfortPolicy.isColdBootRunwayReady(22_000L, 10_000L, ComfortPolicy.COLD_BOOT_RUNWAY_MS, false, false));
+        check("Cold-boot runway: ready immediately when AA/CarPlay TCP is connected",
+                true, ComfortPolicy.isColdBootRunwayReady(12_000L, 10_000L, ComfortPolicy.COLD_BOOT_RUNWAY_MS, true, false));
+        check("Cold-boot runway: ready immediately when Comfort UI is opened",
+                true, ComfortPolicy.isColdBootRunwayReady(11_000L, 10_000L, ComfortPolicy.COLD_BOOT_RUNWAY_MS, false, true));
+
+        String tcpListenAndLoopback =
+                "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt\n"
+                + "   0: 0100007F:8BE5 0100007F:C350 01 00000000:00000000 00:00000000 00000000\n"
+                + "   1: 012BA8C0:149D 00000000:0000 0A 00000000:00000000 00:00000000 00000000\n";
+        check("/proc/net/tcp: loopback ESTABLISHED and 192.168.43.1 LISTEN (0A) do not count as projection",
+                false, ComfortPolicy.isProjectionTcpEstablished(tcpListenAndLoopback));
+        String tcpAaEst = tcpListenAndLoopback
+                + "   2: 012BA8C0:149D 142BA8C0:D431 01 00000000:00000000 00:00000000 00000000\n";
+        check("/proc/net/tcp: 192.168.43.1 ESTABLISHED (01) detects Wireless AA session",
+                true, ComfortPolicy.isProjectionTcpEstablished(tcpAaEst));
+        String tcpCpIpv6 =
+                "  sl  local_address                         remote_address                        st\n"
+                + "   0: 0000000000000000FFFF00000131A8C0:1B58 0000000000000000FFFF00000A31A8C0:C001 01\n";
+        check("/proc/net/tcp6: IPv4-mapped 192.168.49.1 ESTABLISHED detects Wireless CarPlay session",
+                true, ComfortPolicy.isProjectionTcpEstablished(tcpCpIpv6));
+
+        String pubEnabled = "{\"mods\":{\"other\":{\"enabled\":false},\"hmgapi-comfort\":{\"enabled\":true,\"settings\":{\"note\":\"a}b\"}}}}";
+        String pubDisabled = "{\"mods\":{\"other\":{\"enabled\":true},\"hmgapi-comfort\":{\"settings\":{\"note\":\"{x}\"},\"enabled\": false}}}";
+        check("Public state.json: enabled=true is not disabled",
+                false, ComfortPolicy.isModDisabledInPublicState(pubEnabled, "hmgapi-comfort"));
+        check("Public state.json: enabled=false after nested settings braces is detected",
+                true, ComfortPolicy.isModDisabledInPublicState(pubDisabled, "hmgapi-comfort"));
+
+        OccupantSignalProbe plainProbe = new OccupantSignalProbe(new OccupantSignalProbe.SignalSource() {
+            @Override public OccupantSignalProbe.PassengerPresence readPassengerPresence() { return soloEmpty; }
+            @Override public OccupantSignalProbe.CabinState readCabinState() { return OccupantSignalProbe.CabinState.UNAVAILABLE; }
+            @Override public int readMobisSleepingFast() { return 0; }
+            @Override public void onWake() {}
+        });
+        check("Plain SignalSource defaults readPowerStatusFast/readIgnStatusFast to -1",
+                "-1/-1", plainProbe.readPowerStatusFast() + "/" + plainProbe.readIgnStatusFast());
+
+        OccupantSignalProbe standbyProbe = new OccupantSignalProbe(new OccupantSignalProbe.StandbySignalSource() {
+            @Override public OccupantSignalProbe.PassengerPresence readPassengerPresence() { return soloEmpty; }
+            @Override public OccupantSignalProbe.CabinState readCabinState() { return OccupantSignalProbe.CabinState.UNAVAILABLE; }
+            @Override public int readMobisSleepingFast() { return 1; }
+            @Override public int readPowerStatusFast() { return 6; }
+            @Override public int readIgnStatusFast() { return 0; }
+            @Override public void onWake() {}
+        });
+        check("StandbySignalSource exposes power=6 and ign=0",
+                "6/0/1",
+                standbyProbe.readPowerStatusFast() + "/"
+                        + standbyProbe.readIgnStatusFast() + "/"
+                        + standbyProbe.readMobisSleepingFast());
+        try {
+            OccupantSignalProbe.LoopbackServer hbSrv = new OccupantSignalProbe.LoopbackServer(standbyProbe, 0);
+            hbSrv.start();
+            try {
+                check("LoopbackServer.msSinceLastClient starts at Long.MAX_VALUE",
+                        Long.MAX_VALUE, hbSrv.msSinceLastClient());
+                OccupantSignalProbe.LoopbackClient hbCli =
+                        new OccupantSignalProbe.LoopbackClient(hbSrv.getLocalPort(), plainProbe);
+                hbCli.queryCabinState();
+                check("LoopbackServer.msSinceLastClient updates on client query",
+                        true, hbSrv.msSinceLastClient() < 5000L);
+            } finally {
+                hbSrv.stop();
+            }
+        } catch (Exception e) {
+            check("LoopbackServer msSinceLastClient test threw no exception", "none", e.toString());
+        }
+
+        // 25. SettingsSyncGuard: rapid +/- stepper debouncing & stale public/state.json race protection
+        ComfortPolicy.SettingsSyncGuard guard = new ComfortPolicy.SettingsSyncGuard();
+        check("SettingsSyncGuard: initial mtime=1000 is detected as changed",
+                true, guard.hasPublicStateMtimeChanged(1000L));
+        guard.recordPublicStateMtime(1000L);
+        check("SettingsSyncGuard: unchanged mtime=1000 is not re-read",
+                false, guard.hasPublicStateMtimeChanged(1000L));
+
+        ComfortConfig step1 = def.withAdjustedThreshold(1, 1, false);  // 38 -> 39 F
+        ComfortConfig step2 = step1.withAdjustedThreshold(1, 1, false); // 39 -> 40 F
+        ComfortConfig step3 = step2.withAdjustedThreshold(1, 1, false); // 40 -> 41 F
+        long s1 = guard.onLocalEdit(step1, 1_000L);
+        long s2 = guard.onLocalEdit(step2, 1_100L);
+        long s3 = guard.onLocalEdit(step3, 1_200L);
+        check("SettingsSyncGuard: rapid taps increment monotonic configSeq (1,2,3)",
+                "1/2/3", s1 + "/" + s2 + "/" + s3);
+        check("SettingsSyncGuard: debounce holds save until 250 ms after final tap",
+                null, guard.takeDueSave(1_350L));
+        check("SettingsSyncGuard: blocks stale public/state.json and direct reads while debounce pending",
+                "false/false/true",
+                guard.canApplyPublicStateSettings(1_350L, s3)
+                        + "/" + guard.canApplyDirectSettings(s3)
+                        + "/" + guard.isSettlingLocalSave(1_350L));
+
+        ComfortConfig due = guard.takeDueSave(1_450L);
+        check("SettingsSyncGuard: coalesces 3 rapid taps into single 41 F save",
+                41, due == null ? -1 : due.heatMedF);
+        check("SettingsSyncGuard: blocks reads while save RPC is in flight",
+                "false/false",
+                guard.canApplyPublicStateSettings(1_460L, s3) + "/" + guard.canApplyDirectSettings(s3));
+
+        guard.onSaveFinished(1_480L);
+        check("SettingsSyncGuard: blocks lagging publish-state state.json during 4 s settle window",
+                "false/true",
+                guard.canApplyPublicStateSettings(2_500L, s3) + "/" + guard.isSettlingLocalSave(2_500L));
+        check("SettingsSyncGuard: rejects direct settings RPC that started before a newer tap",
+                false, guard.canApplyDirectSettings(s2));
+        check("SettingsSyncGuard: allows direct settings RPC matching latest seq after save finishes",
+                true, guard.canApplyDirectSettings(s3));
+        check("SettingsSyncGuard: accepts external public/state.json once 4 s settle window expires",
+                "true/false",
+                guard.canApplyPublicStateSettings(5_500L, s3) + "/" + guard.isSettlingLocalSave(5_500L));
+
+        guard.onLocalEdit(step1, 6_000L);
+        guard.requestImmediateFlush(6_020L);
+        check("SettingsSyncGuard: onPause immediate flush makes pending save due immediately",
+                0L, guard.msUntilNextSave(6_020L));
+
         System.exit(fail);
     }
 }

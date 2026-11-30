@@ -92,6 +92,8 @@ public final class ComfortService extends Service {
                 engine.onScreenOn();
             } else if (ACTION_ENSURE_RUNNING.equals(act)) {
                 engine.onSupervisorPing();
+            } else if (HmgApi.ACTION_STATE_CHANGED.equals(act)) {
+                checkEnabledAndReload();
             } else {
                 engine.requestSettingsReload();
             }
@@ -116,6 +118,13 @@ public final class ComfortService extends Service {
     }
 
     private void checkEnabledAndReload() {
+        String stateJson = ComfortPolicy.readSmallTextFile("/data/hmgapi/public/state.json");
+        if (!stateJson.isEmpty() && !ComfortPolicy.isModDisabledInPublicState(stateJson, "hmgapi-comfort")) {
+            if (engine != null) {
+                engine.onExternalStateChanged();
+            }
+            return;
+        }
         Thread t = new Thread("ComfortStateCheck") {
             @Override
             public void run() {
@@ -131,7 +140,7 @@ public final class ComfortService extends Service {
                         return;
                     }
                     if (engine != null) {
-                        engine.requestSettingsReload();
+                        engine.onExternalStateChanged();
                     }
                 } catch (Throwable ignored) {}
             }

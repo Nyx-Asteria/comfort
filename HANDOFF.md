@@ -1,0 +1,6 @@
+# Comfort 1.1 maintenance handoff — 2026-11-30
+
+Owner requests upstream synchronization and NCPU compatibility only. Fork main cf19f6e remains unchanged; upstream lemoyneiv/hmgapi-comfort 32b5209 (v1.1.11, RC10 SDK) contains six commits since common base fae56f8; fork has two local commits. Active maintenance branch 1.1. Merge uses upstream tree, preserves existing local ThresholdProvider and manifest registration for optional NCPU integration, preserves exact RC10 SDK source pin and permanent signing infrastructure. Upstream CI pin-check syntax retained (fixes malformed local sed), enable 1.1 CI. No release, no new version, no NCPU edits.
+
+## Compatibility
+NCPU 1.0 dade1ce ComfortThresholds client expects dev.lemoyne.comfort.thresholds, version 1, get/adjust and six threshold IDs, metric unit guard; existing local bridge retained unchanged and upstream ComfortConfig identical. Upstream ComfortEngine still exposes relevant methods; compile and behavioral validation needed. Upstream includes startup/wake improvements, threshold UI sync fix and packaging changes; preserve upstream behavior, no new local features. Check upstream settings write synchronization with bridge and validate on K5 before release. No vehicle tests. CI pending. Handoff maintained every commit.
