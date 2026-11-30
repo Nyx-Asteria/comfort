@@ -1,3 +1,7 @@
+# Comfort 1.2.0 — approved signer migration
+
+Prior 61989e3 CI passed. Owner approved NCPU signer due to lost author keys. Manual internal signing only, require configured expected UUID, no release permission. APK signing certificate is independent; require existing APP_KEY_P12 or explicit clean-install approval. Removed inherited automatic uninstall-on-author-change from packaging wrapper; supported explicit removal and backup instead. Preserve original upstream credit, runtime and provider. Added SIGNING_HANDOFF.md. CI pending; manual signed workflow not run, no key access or publication.
+
 # Comfort 1.2.0 — version family (2026-11-30)
 
 Owner approved 1.2.0 based on upstream 1.1.11 plus local optional NCPU threshold feature. Branch 1.2 derives from 7e59f9e; preserve 1.1, main and upstream ancestry. Bump mod and APK metadata (versionCode 15), retain mod ID, application ID, provider contract, source SDK pin and existing signing configuration. Update fork repo metadata; preserve upstream authors array and attribute fork feature in README. Add manifest version consistency guard. No public release; release workflow requires separate signing identity and publication review before tagging. Current upstream signer UUID is inherited, not verified as fork signer. No claim of permanent key availability. No runtime automation changes. Prior CI check and new CI to be verified. Historical handoff below.

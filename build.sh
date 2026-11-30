@@ -70,6 +70,7 @@ fi
 umask 077
 mkdir -p "$KEY_DIR"
 if [ ! -f "$HMGAPI_KEY" ]; then
+    test -z "${EXPECTED_AUTHOR_UUID:-}" || { echo "Approved signing key missing" >&2; exit 1; }
     java -cp "$HMGAPI_SDK/lib/hmgapi-engine.jar" hmgapi.engine.Signing keygen "$HMGAPI_KEY"
 fi
 export HMGAPI_APP_KEY=${HMGAPI_APP_KEY:-$KEY_DIR/hmgapi-comfort-app.p12}
@@ -107,9 +108,12 @@ cp "$SIGNED_ZIP" "$HMGAPI_ZIP"
 cp "out/dist/${MOD}-${VER}-nemesis-package.zip" "$NEM_PKG"
 cp "out/dist/${MOD}-${VER}-nemesis.zip" "$NEM_USB"
 UUID=$(java -cp "$HMGAPI_SDK/lib/hmgapi-engine.jar" hmgapi.engine.Signing uuid "${HMGAPI_KEY}.pub")
+if [ -n "${EXPECTED_AUTHOR_UUID:-}" ]; then
+    test "$UUID" = "$EXPECTED_AUTHOR_UUID"
+fi
 
 # Replace bin/open.sh in NEMESIS package so NEMESIS Manager -> Launch opens Comfort directly,
-# preserve settings across author-key/APK cert rotations, and wrap the HMG-API USB stick zip.
+# retain standard same-author install checks, and wrap the HMG-API USB stick zip.
 python3 - "$MOD" "$VER" "$HMGAPI_ZIP" "$HMGAPI_USB" "$NEM_PKG" "$NEM_USB" "$UUID" <<'PY'
 import os, sys, zipfile
 
@@ -126,32 +130,12 @@ def swap_in_zip(path, member, new_bytes):
         for info, data in items:
             z.writestr(info, new_bytes if info.filename == member else data)
 
+# Preserve upstream manager's same-author update check. Migration is explicit,
+# owner-directed removal with a settings backup, never implicit uninstall.
 post_sh = read_from_zip(nem_pkg, "scripts/postinstall.sh").decode("utf-8")
-old_block = """new=yes
-[ -d "${ROOT:-}/data/hmgapi/mods/$ID" ] && new=no
-if ! "$H" engine install "$PWD/mod/package.zip" $any --from-nemesis; then"""
-new_block = f"""was_off=0
-if [ -d "${{ROOT:-}}/data/hmgapi/mods/$ID" ] && ! grep -q "{uuid}" "${{ROOT:-}}/data/hmgapi/mods/$ID/META-HMGAPI/manifest.json" 2>/dev/null; then
-    [ -f "${{ROOT:-}}/data/hmgapi/mods/$ID/.disabled" ] && was_off=1
-    "$H" engine remove "$ID" --from-nemesis >/dev/null 2>&1
-    if [ "$(getprop sys.boot_completed)" = 1 ]; then
-        pm uninstall dev.lemoyne.comfort >/dev/null 2>&1
-    fi
-fi
-new=yes
-[ -d "${{ROOT:-}}/data/hmgapi/mods/$ID" ] && new=no
-if ! "$H" engine install "$PWD/mod/package.zip" $any --from-nemesis; then"""
-assert old_block in post_sh, "unexpected postinstall.sh template"
-post_sh = post_sh.replace(old_block, new_block, 1)
-post_sh = post_sh.replace(
-    'if ! r=$("$H" engine apply 2>&1); then',
-    '[ "$was_off" = 1 ] && : > "${ROOT:-}/data/hmgapi/mods/$ID/.disabled"\nif ! r=$("$H" engine apply 2>&1); then',
-    1,
-)
 os.makedirs("out/work", exist_ok=True)
 with open("out/work/postinstall-check.sh", "wb") as f:
     f.write(post_sh.encode("utf-8"))
-swap_in_zip(nem_pkg, "scripts/postinstall.sh", post_sh.encode("utf-8"))
 
 open_sh = os.path.join(mod, "open.sh")
 if os.path.isfile(open_sh):
