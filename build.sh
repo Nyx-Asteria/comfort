@@ -75,6 +75,7 @@ if [ ! -f "$HMGAPI_KEY" ]; then
 fi
 export HMGAPI_APP_KEY=${HMGAPI_APP_KEY:-$KEY_DIR/hmgapi-comfort-app.p12}
 if [ ! -f "$HMGAPI_APP_KEY" ]; then
+    test -z "${EXPECTED_AUTHOR_UUID:-}" || { echo "Owner-retained APK key missing" >&2; exit 1; }
     keytool -genkeypair -keystore "$HMGAPI_APP_KEY" -storetype pkcs12 \
         -storepass example -keypass example -alias app \
         -keyalg RSA -keysize 2048 -validity 15000 \

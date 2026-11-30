@@ -1,3 +1,7 @@
+# Comfort — manual signing gate correction
+
+Prior abc68c7 CI 46518465213 passed but static inspection found tag-only version gate left in manual workflow. Correct to exact 1.2.0 on 1.2; require owner-retained APP_KEY_P12 even for clean APK certificate migration so CI cannot generate a throwaway production APK key. No runtime changes. New CI pending; owner signing not executed. Existing historical clean-install input is superseded.
+
 # Comfort 1.2.0 — approved signer migration
 
 Prior 61989e3 CI passed. Owner approved NCPU signer due to lost author keys. Manual internal signing only, require configured expected UUID, no release permission. APK signing certificate is independent; require existing APP_KEY_P12 or explicit clean-install approval. Removed inherited automatic uninstall-on-author-change from packaging wrapper; supported explicit removal and backup instead. Preserve original upstream credit, runtime and provider. Added SIGNING_HANDOFF.md. CI pending; manual signed workflow not run, no key access or publication.

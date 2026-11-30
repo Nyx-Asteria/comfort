@@ -1,14 +1,9 @@
-# Build, test, sign, and publish a GitHub Release of hmgapi-comfort from a version tag (e.g. v1.1.1).
-# Uses repository secrets MOD_KEY, MOD_KEY_PUB, and optional APP_KEY_P12 (base64-encoded).
+# Owner-signed internal candidate; no release creation.
+# MOD_KEY, MOD_KEY_PUB and APP_KEY_P12 are base64-encoded files.
 name: Sign internal candidate
 
 on:
   workflow_dispatch:
-    inputs:
-      clean_apk_install:
-        description: Explicitly allow a new APK certificate (requires clean install)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -33,7 +28,7 @@ jobs:
             echo "has_key=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_key=false" >> "$GITHUB_OUTPUT"
-            echo "No MOD_KEY secret configured; skipping automated CI release." >> "$GITHUB_STEP_SUMMARY"
+            echo "No MOD_KEY secret configured; internal signing unavailable." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   release:
@@ -48,7 +43,7 @@ jobs:
       - name: Check internal candidate version
         run: |
           v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$MOD/mod.json")
-          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, but $MOD/mod.json's version is $v"; exit 1; }
+          test "$v" = 1.2.0
           echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$' || { echo "$v: expected semver"; exit 1; }
           echo "VERSION=$v" >> "$GITHUB_ENV"
 
@@ -115,7 +110,6 @@ jobs:
           MOD_KEY: ${{ secrets.MOD_KEY }}
           MOD_KEY_PUB: ${{ secrets.MOD_KEY_PUB }}
           APP_KEY_P12: ${{ secrets.APP_KEY_P12 }}
-          CLEAN_APK_INSTALL: ${{ inputs.clean_apk_install }}
         run: |
           set -eu
           test -n "$AUTHOR_KEY"
@@ -127,10 +121,8 @@ jobs:
           if [ -n "$APP_KEY_P12" ]; then
             echo "$APP_KEY_P12" | base64 -d > "$k/hmgapi-comfort-app.p12"
             export HMGAPI_APP_KEY="$k/hmgapi-comfort-app.p12"
-          elif [ "$CLEAN_APK_INSTALL" = true ]; then
-            export HMGAPI_APP_KEY="$k/hmgapi-comfort-app.p12"
           else
-            echo "Supply APP_KEY_P12 or explicitly approve new APK certificate" >&2
+            echo "Supply an owner-retained APK keystore as APP_KEY_P12" >&2
             exit 1
           fi
           UUID=$(java -cp "$HMGAPI_SDK/lib/hmgapi-engine.jar" hmgapi.engine.Signing uuid "$k/author.key.pub")
