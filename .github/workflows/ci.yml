@@ -23,5 +23,20 @@ jobs:
           s=$(python3 -c 'import json; p=json.load(open("hmgapi-sdk.json")); print(p.get("ref") or "v"+p["version"])')
           test "$w" = "$s" || { echo "ci.yml calls mod.yml@$w, hmgapi-sdk.json pins $s"; exit 1; }
 
+      - name: Preserve optional projection threshold contract
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          base=pathlib.Path('hmgapi-comfort/app')
+          ns='{http://schemas.android.com/apk/res/android}'
+          app=ET.parse(base/'AndroidManifest.xml').getroot().find('application')
+          providers=[p for p in app.findall('provider') if p.get(ns+'authorities')=='dev.lemoyne.comfort.thresholds']
+          assert len(providers)==1 and providers[0].get(ns+'name')=='.ThresholdProvider'
+          src=(base/'java/dev/lemoyne/comfort/ThresholdProvider.java').read_text()
+          assert 'out.putInt("version", 1)' in src
+          for key in ('heat_high','heat_med','heat_low','vent_low','vent_med','vent_high'):
+              assert '"'+key+'"' in src
+          PY
+
   mod:
     uses: Open-HMG/HMG-API/.github/workflows/mod.yml@daa083717f07565ba16dc8a4d26291b7d68d3bf4

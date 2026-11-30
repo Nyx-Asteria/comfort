@@ -4,3 +4,5 @@ Owner requests upstream synchronization and NCPU compatibility only. Fork main c
 
 ## Compatibility
 NCPU 1.0 dade1ce ComfortThresholds client expects dev.lemoyne.comfort.thresholds, version 1, get/adjust and six threshold IDs, metric unit guard; existing local bridge retained unchanged and upstream ComfortConfig identical. Upstream ComfortEngine still exposes relevant methods; compile and behavioral validation needed. Upstream includes startup/wake improvements, threshold UI sync fix and packaging changes; preserve upstream behavior, no new local features. Check upstream settings write synchronization with bridge and validate on K5 before release. No vehicle tests. CI pending. Handoff maintained every commit.
+
+Merge verified against upstream: zero behind, only CI, handoff, manifest provider registration, ThresholdProvider and SDK pin differ. Added CI structural contract guard for existing provider authority, version and six thresholds; no runtime changes. Branch creation did not trigger CI, this push requests it. Compile and vehicle testing remain pending.
