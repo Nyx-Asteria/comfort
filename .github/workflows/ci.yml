@@ -5,7 +5,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, "1.1"]
+    branches: [main, "1.1", "1.2"]
 
 permissions:
   contents: read
@@ -31,6 +31,9 @@ jobs:
           ns='{http://schemas.android.com/apk/res/android}'
           app=ET.parse(base/'AndroidManifest.xml').getroot().find('application')
           providers=[p for p in app.findall('provider') if p.get(ns+'authorities')=='dev.lemoyne.comfort.thresholds']
+          import json
+          manifest=ET.parse(base/'AndroidManifest.xml').getroot()
+          assert manifest.get(ns+'versionName')==json.loads((base.parent/'mod.json').read_text())['version']
           assert len(providers)==1 and providers[0].get(ns+'name')=='.ThresholdProvider'
           src=(base/'java/dev/lemoyne/comfort/ThresholdProvider.java').read_text()
           assert 'out.putInt("version", 1)' in src

@@ -8,6 +8,10 @@ Automatically dismisses the infotainment startup confirmation screen across cold
 
 ---
 
+## Nyx fork — 1.2.0 development
+
+Based on upstream Comfort & Startup 1.1.11. Adds the optional version-1 projection threshold provider for compatible Nyx CarPlay Ultra builds; Comfort retains validation, persistence and automation. No new vehicle validation claimed. Upstream attribution and AGPL-3.0 license retained.
+
 ## Features
 
 - **Instant Startup Confirmation Dismissal (`WelcomeDaemon`)**
