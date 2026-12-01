@@ -56,7 +56,7 @@ final class KiaControls {
     static final class DeviceTile extends LinearLayout {
         private final KiaUi k;
         private final boolean wheel;
-        private final TextView label, value;
+        private final TextView label;
         private final Indicator indicator;
         DeviceTile(KiaUi theme,String title,boolean wheel) {
             super(theme.context);k=theme;this.wheel=wheel;
@@ -67,15 +67,12 @@ final class KiaControls {
             addView(indicator,new LayoutParams(-1,k.d(44)));
             label=k.label(title,11,k.secondary);label.setGravity(Gravity.CENTER);
             addView(label,new LayoutParams(-1,k.d(17)));
-            value=k.label("Unknown",10,k.secondary);value.setGravity(Gravity.CENTER);
-            addView(value,new LayoutParams(-1,-2));
+            // Icon color and segments are the visual state; retain full spoken state on the tile.
         }
         void bind(CabinDisplay state,String detail) {
             String description=state.label(wheel);
-            value.setText(description);
-            value.setTextColor(state.mode==CabinDisplay.HEAT?k.heat:state.mode==CabinDisplay.VENT?k.cool:k.secondary);
             indicator.bind(state);
-            setContentDescription(label.getText()+", "+value.getText()+(detail==null?"":", "+detail));
+            setContentDescription(label.getText()+", "+description+(detail==null?"":", "+detail));
         }
     }
 
@@ -104,7 +101,14 @@ final class KiaControls {
             for(int i=0;i<count;i++){
                 paint.setColor(i<level?color:k.line);
                 float pos=left+i*(width+gap);
-                c.drawRect(pos,y+size+k.d(4),pos+width,y+size+k.d(6),paint);
+                // Unavailable readings use hollow bars, distinct from the dim solid OFF bars.
+                if(state==null||state.mode==CabinDisplay.UNKNOWN){
+                    paint.setColor(k.secondary);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(Math.max(1,k.d(0.65f)));
+                    c.drawRect(pos,y+size+k.d(3),pos+width,y+size+k.d(7),paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }else c.drawRect(pos,y+size+k.d(4),pos+width,y+size+k.d(6),paint);
             }
         }
     }

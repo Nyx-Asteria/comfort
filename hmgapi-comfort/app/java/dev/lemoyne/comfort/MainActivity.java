@@ -297,7 +297,13 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             final TextView power=k.label("",11,k.secondary);
             weather.addView(power,new LinearLayout.LayoutParams(-1,d(17)));
             bind(new Runnable(){public void run(){
-                temp.setText(ambient());
+                String reading=ambient();
+                boolean expanded=snapshot.seatCaps.isRearLeftHeatSupported()||snapshot.seatCaps.isRearRightHeatSupported();
+                temp.setText(reading);
+                temp.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,d(expanded&&!"Unavailable".equals(reading)?55:30));
+                ViewGroup.LayoutParams lp=temp.getLayoutParams();
+                int height=d(expanded?59:34);
+                if(lp.height!=height){lp.height=height;temp.setLayoutParams(lp);}
                 String ignition=snapshot.cabinState.ignOn==1?"Ignition on":
                         snapshot.cabinState.ignOn==0?"Ignition standby":"Ignition unknown";
                 power.setText(ignition+" · "+(snapshot.connected?"HMG-API":"Disconnected"));
@@ -308,18 +314,30 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
                     snapshot.metricUnits?ComfortPolicy.readAmbientC(snapshot.readings):ComfortPolicy.readAmbientF(snapshot.readings),
                     snapshot.seatCaps.isFrontVentSupported(),snapshot.metricUnits);}});
             overview.addView(weather,new LinearLayout.LayoutParams(0,-2,42f));
+            LinearLayout indicators=column();
             LinearLayout front=row();
             tile(front,"Driver","driver",false,false);
             tile(front,"Passenger","passenger",false,false);
             tile(front,"Wheel","wheel",true,false);
-            overview.addView(front,new LinearLayout.LayoutParams(0,-2,58f));
-            parent.addView(overview,new LinearLayout.LayoutParams(-1,-2));
+            indicators.addView(front,new LinearLayout.LayoutParams(-1,-2));
             final LinearLayout rear=row();
+            final View leftSpace=new View(this),rightSpace=new View(this);
+            rear.addView(leftSpace,new LinearLayout.LayoutParams(0,0,0.5f));
             tile(rear,"Rear left","rear_left",false,true);
             tile(rear,"Rear right","rear_right",false,true);
-            parent.addView(rear,new LinearLayout.LayoutParams(-1,-2));
-            bind(new Runnable(){public void run(){rear.setVisibility(snapshot.seatCaps.isRearLeftHeatSupported()
-                    ||snapshot.seatCaps.isRearRightHeatSupported()?View.VISIBLE:View.GONE);}});
+            rear.addView(rightSpace,new LinearLayout.LayoutParams(0,0,0.5f));
+            indicators.addView(rear,new LinearLayout.LayoutParams(-1,-2));
+            overview.addView(indicators,new LinearLayout.LayoutParams(0,-2,58f));
+            parent.addView(overview,new LinearLayout.LayoutParams(-1,-2));
+            bind(new Runnable(){public void run(){
+                boolean left=snapshot.seatCaps.isRearLeftHeatSupported(),right=snapshot.seatCaps.isRearRightHeatSupported();
+                rear.setVisibility(left||right?View.VISIBLE:View.GONE);
+                float weight=left&&right?0.5f:1f;
+                for(View space:new View[]{leftSpace,rightSpace}){
+                    LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)space.getLayoutParams();
+                    if(lp.weight!=weight){lp.weight=weight;space.setLayoutParams(lp);}
+                }
+            }});
             divider(parent);
             toggle(parent,"Automatic climate comfort","Apply initial seat and wheel settings",new Toggle(){public boolean value(){return current.climateEnabled;}public void change(boolean v){save(current.withClimateEnabled(v));}});
             toggle(parent,"Show activation notification",null,new Toggle(){public boolean value(){return current.toastOnApply;}public void change(boolean v){save(current.withToastOnApply(v));}});
