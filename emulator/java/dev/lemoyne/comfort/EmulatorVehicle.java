@@ -71,11 +71,20 @@ final class EmulatorVehicle {
         boolean le=rearLeftEquipped,re=rearRightEquipped;
         String w=wheel,o=occupancy,i=ignition,g=gear;
         float f=tempF;boolean c=connected,m=metric;
+        if((patch.containsKey("profile")?1:0)+(patch.containsKey("rear_seats")?1:0)+(patch.containsKey("has_rear_heated_seats")?1:0)>1)
+            throw new IllegalArgumentException("Specify one equipment selector");
         if(patch.containsKey("temp_f")&&patch.containsKey("temp_c"))throw new IllegalArgumentException("Specify one temperature unit");
         for(Map.Entry<String,String> entry:patch.entrySet()){
             String key=entry.getKey(),v=entry.getValue().trim().toLowerCase(Locale.US);
             if("driver".equals(key))d=seatValue(v);
             else if("passenger".equals(key))p=seatValue(v);
+            else if("profile".equals(key)){
+                choice(key,v,"k5_ex","rear_heat_test");
+                le=re="rear_heat_test".equals(v);
+            }
+            else if("has_rear_heated_seats".equals(key)){
+                choice(key,v,"true","false");le=re="true".equals(v);
+            }
             else if("rear_seats".equals(key)){
                 choice(key,v,"none","both","left","right");
                 le="both".equals(v)||"left".equals(v);
@@ -102,10 +111,11 @@ final class EmulatorVehicle {
         rearLeftEquipped=le;rearRightEquipped=re;rearLeft=le?l:2;rearRight=re?r:2;
     }
     void apply(ComfortPolicy.Action action){
-        if("wheel_heat".equals(action.command)&&"on".equals(action.target)){wheel="1";return;}
+        if("wheel_heat".equals(action.command)){if("on".equals(action.target))wheel="1";else if("off".equals(action.target))wheel="0";return;}
         int level="high".equals(action.level)?3:"medium".equals(action.level)?2:"low".equals(action.level)?1:0;
-        if(level==0)return;
-        int raw="seat_heat".equals(action.command)?5+level:"seat_vent".equals(action.command)?2+level:15;
+        if(level==0&&!"off".equals(action.level))return;
+        int raw=("seat_heat".equals(action.command)||"seat_vent".equals(action.command))?
+                (level==0?2:("seat_heat".equals(action.command)?5:2)+level):15;
         if(raw==15)return;
         if("driver".equals(action.target))driver=raw;
         else if("passenger".equals(action.target))passenger=raw;
@@ -113,7 +123,7 @@ final class EmulatorVehicle {
         else if("seat_heat".equals(action.command)&&"rear_right".equals(action.target)&&rearRightEquipped)rearRight=raw;
     }
     String describe(){
-        return "profile=DL322_K5_EX driver="+seatText(driver)+" passenger="+seatText(passenger)+
+        return "profile="+(!rearLeftEquipped&&!rearRightEquipped?"DL322_K5_EX":rearLeftEquipped&&rearRightEquipped?"REAR_HEAT_TEST":"CUSTOM_REAR_TEST")+" driver="+seatText(driver)+" passenger="+seatText(passenger)+
                 " rear_seats="+(rearLeftEquipped?(rearRightEquipped?"both":"left"):(rearRightEquipped?"right":"none"))+
                 " rear_left="+(rearLeftEquipped?seatText(rearLeft):"absent")+
                 " rear_right="+(rearRightEquipped?seatText(rearRight):"absent")+

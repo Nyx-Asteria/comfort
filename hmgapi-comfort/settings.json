@@ -152,7 +152,7 @@
       "type": "toggle",
       "default": false,
       "title": "Temperature watchdog",
-      "description": "Optional recurring climate reevaluation. Unchanged temperature or target band is skipped."
+      "description": "Optional temperature-driven levels, mode changes and shutdown. Unchanged temperature is skipped. Overrides existing levels on a changed-temperature check."
     },
     {
       "key": "watchdog_minutes",

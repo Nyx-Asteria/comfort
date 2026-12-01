@@ -79,11 +79,16 @@ final class EmulatorBackend implements ComfortUiBackend {
         completed=true;watchdog.seed(now(),config,car.metric(),car.readings());emit();
     }
     private int runPlan(ComfortPolicy.Plan plan,boolean manual){
+        return runPlan(plan,manual,false);
+    }
+    private int runPlan(ComfortPolicy.Plan plan,boolean manual,boolean watchdogRound){
         int applied=0;
         for(ComfortPolicy.Action action:plan.actions){
-            if(!manual&&adjustments.isHeld(action))continue;
-            if(ComfortPolicy.commandDisposition(action,car.readings(),config,car.presence(),car.caps())
-                    !=ComfortPolicy.CommandDisposition.SEND)continue;
+            if(!watchdogRound&&!manual&&adjustments.isHeld(action))continue;
+            ComfortPolicy.CommandDisposition disposition=watchdogRound?
+                    ComfortPolicy.watchdogDisposition(action,car.readings(),config,car.presence(),car.caps(),car.metric()):
+                    ComfortPolicy.commandDisposition(action,car.readings(),config,car.presence(),car.caps());
+            if(disposition!=ComfortPolicy.CommandDisposition.SEND)continue;
             car.apply(action);applied++;
         }
         status="Simulated: "+plan.summary+" ("+applied+" applied)";
@@ -106,9 +111,9 @@ final class EmulatorBackend implements ComfortUiBackend {
                 ComfortPolicy.TemperatureWatchdog.Check check=watchdog.check(now(),config,car.metric(),car.readings(),true);
                 if(check!=null&&check.changed){
                     ComfortPolicy.Plan plan=ComfortPolicy.evaluateWatchdog(config,car.readings(),car.presence(),car.caps(),car.metric(),check.previousTemp);
-                    int applied=runPlan(plan,false);
-                    watchdog.complete(check,plan.actions.isEmpty()?"No changed eligible targets":
-                            applied==0?"Observed adjustments or active states preserved":"Simulated "+applied+" activation(s)");
+                    int applied=runPlan(plan,false,true);
+                    watchdog.complete(check,plan.actions.isEmpty()?"No climate adjustment needed":
+                            applied==0?"No confirmed changes":"Simulated "+applied+" adjustment(s)");
                 }
             }
         }

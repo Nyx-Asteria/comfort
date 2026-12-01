@@ -40,6 +40,16 @@ public final class EmulatorVehicleTest {
         v.set(patch("rear_seats","both"));
         check("2".equals(v.readings().get("seat_state.rear_left"))&&"2".equals(v.readings().get("seat_state.rear_right")),"removed equipment clears stale states");
         check(!new EmulatorVehicle().caps().hasAnyRearHeatSupported(),"reset returns K5");
+        v.set(patch("profile","k5_ex"));
+        check(!v.caps().hasAnyRearHeatSupported(),"named K5 profile");
+        v.set(patch("profile","rear_heat_test","rear_left","heat2"));
+        check(v.caps().isRearRightHeatSupported(),"named rear test profile");
+        v.apply(new ComfortPolicy.Action("seat_heat","rear_left","off"));
+        v.apply(new ComfortPolicy.Action("seat_heat","driver","off"));
+        v.apply(new ComfortPolicy.Action("wheel_heat","off",""));
+        check("2".equals(v.readings().get("seat_state.rear_left"))&&"2".equals(v.readings().get("seat_state.driver"))&&"0".equals(v.readings().get("wheel_heat")),"simulated off commands");
+        v.set(patch("has_rear_heated_seats","false"));
+        check(!v.caps().hasAnyRearHeatSupported(),"boolean rear capability");
         System.out.println("EmulatorVehicleTest passed");
     }
 }

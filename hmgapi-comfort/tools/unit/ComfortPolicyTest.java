@@ -989,15 +989,19 @@ public final class ComfortPolicyTest {
         check("one minute interval works", true, dueCheck != null && dueCheck.changed);
         ComfortPolicy.TemperatureWatchdog.Check unitCheck = tw.check(1381000L, wc.withWatchdog(true, 1), true, state("outside_temp", "9"), true);
         check("unit change invalidates prior temperature", true, unitCheck != null && unitCheck.changed && Float.isNaN(unitCheck.previousTemp));
-        check("unchanged band skips writes", "", actions(ComfortPolicy.evaluateWatchdog(wc,
-                state("outside_temp_f", "23"), soloEmpty, null, false, 24f).actions));
-        check("crossing heating threshold sends changed target", "seat_heat driver low",
-                actions(ComfortPolicy.evaluateWatchdog(wc, t49, soloEmpty, null, false, 60f).actions));
-        check("crossing wheel threshold does not repeat seat target", "wheel_heat on",
-                actions(ComfortPolicy.evaluateWatchdog(wc, state("outside_temp_f", "44"), soloEmpty, null, false, 46f).actions));
-        check("neutral band never issues off", "", actions(ComfortPolicy.evaluateWatchdog(wc, t60, soloEmpty, null, false, 20f).actions));
-        check("active opposite mode preserved", "", actions(ComfortPolicy.evaluateWatchdog(wc,
-                state("outside_temp_f", "49", "seat_state.driver", "4"), soloEmpty, null, false, 60f).actions));
+        Map<String,String> coldActive=state("outside_temp_f","23","seat_state.driver","8","wheel_heat","1");
+        check("changed temperature matching targets no writes","",actions(ComfortPolicy.evaluateWatchdog(wc,coldActive,soloEmpty,null,false,24f).actions));
+        check("unchanged temperature skips even mismatched state","",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","23","seat_state.driver","2","wheel_heat","0"),soloEmpty,null,false,23f).actions));
+        check("crossing threshold activates low heat","seat_heat driver low",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","49","seat_state.driver","2","wheel_heat","0"),soloEmpty,null,false,60f).actions));
+        check("wheel threshold only if seat matches","wheel_heat on",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","44","seat_state.driver","6","wheel_heat","0"),soloEmpty,null,false,46f).actions));
+        check("neutral turns active heat and wheel off","seat_heat driver off | wheel_heat off",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","60","seat_state.driver","8","wheel_heat","1"),soloEmpty,null,false,20f).actions));
+        check("active opposite mode changes to target","seat_heat driver low",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","49","seat_state.driver","4","wheel_heat","0"),soloEmpty,null,false,60f).actions));
+        check("changed heat level exact","seat_heat driver medium",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","30","seat_state.driver","8","wheel_heat","1"),soloEmpty,null,false,20f).actions));
+        check("changed temp same band restores target","seat_heat driver low",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","48","seat_state.driver","2","wheel_heat","0"),soloEmpty,null,false,49f).actions));
+        check("disabled watchdog sends no writes","",actions(ComfortPolicy.evaluateWatchdog(def,coldActive,soloEmpty,null,false,60f).actions));
+        check("watchdog exact off verification",ComfortPolicy.CommandDisposition.SATISFIED,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","off"),state("outside_temp_f","60","seat_state.driver","2"),wc,soloEmpty,null,false));
+        check("watchdog refuses stale off target",ComfortPolicy.CommandDisposition.PRESERVE,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","off"),state("outside_temp_f","20","seat_state.driver","2"),wc,soloEmpty,null,false));
+        check("watchdog unknown state defers",ComfortPolicy.CommandDisposition.DEFER,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","low"),state("outside_temp_f","49","seat_state.driver","15"),wc,soloEmpty,null,false));
         // Initial command recovery is independent of the optional temperature watchdog.
         ComfortPolicy.InitialRecovery recovery = new ComfortPolicy.InitialRecovery();
         long recoveryGeneration = recovery.begin(1000L, def, false);

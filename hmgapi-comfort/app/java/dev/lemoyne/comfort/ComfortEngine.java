@@ -1034,13 +1034,9 @@ public final class ComfortEngine {
         }
         ComfortPolicy.Plan plan = ComfortPolicy.evaluateWatchdog(
                 cfg, readings, cabin.passenger, seatCaps, metric, check.previousTemp);
-        List<ComfortPolicy.Action> eligible = new ArrayList<ComfortPolicy.Action>();
-        for (ComfortPolicy.Action act : plan.actions) {
-            if (!adjustmentTracker.isHeld(act)) eligible.add(act);
-        }
+        List<ComfortPolicy.Action> eligible = plan.actions;
         if (eligible.isEmpty()) {
-            String result = plan.actions.isEmpty() ? "No changed eligible targets"
-                    : "Observed adjustments preserved";
+            String result = "No climate adjustment needed";
             temperatureWatchdog.complete(check, result);
             Log.i(TAG, "[hmgapi-comfort] watchdog skipped (" + result + ")");
             return;
@@ -1052,7 +1048,7 @@ public final class ComfortEngine {
         long token = driveTracker.generation();
         boolean applied;
         try {
-            applied = executeActionsWithRetry(api, eligible, false, -1L, token);
+            applied = executeActionsWithRetry(api, eligible, false, -1L, token, true);
         } catch (IOException ex) {
             temperatureWatchdog.complete(check, "Command check interrupted");
             throw ex;
@@ -1076,6 +1072,11 @@ public final class ComfortEngine {
 
     private boolean executeActionsWithRetry(HmgApi api, List<ComfortPolicy.Action> actions,
             boolean explicitManualCheck, long recoveryToken, long sessionToken) throws IOException {
+        return executeActionsWithRetry(api,actions,explicitManualCheck,recoveryToken,sessionToken,false);
+    }
+
+    private boolean executeActionsWithRetry(HmgApi api,List<ComfortPolicy.Action> actions,
+            boolean explicitManualCheck,long recoveryToken,long sessionToken,boolean watchdogRound) throws IOException {
         boolean singleRound = recoveryToken >= 0L;
         List<ComfortPolicy.Action> pending = new ArrayList<ComfortPolicy.Action>(actions);
         boolean hadPermanentRefusal = false;
@@ -1107,12 +1108,13 @@ public final class ComfortEngine {
             for (ComfortPolicy.Action act : pending) {
                 if (!running || config != plannedConfig || !driveTracker.isCurrent(sessionToken)
                         || (singleRound && !initialRecovery.current(recoveryToken))) return false;
-                if (!explicitManualCheck && adjustmentTracker.isHeld(act)) {
+                if (!watchdogRound && !explicitManualCheck && adjustmentTracker.isHeld(act)) {
                     Log.i(TAG, "[hmgapi-comfort] preserving observed adjustment: " + act);
                     continue;
                 }
-                ComfortPolicy.CommandDisposition disposition = ComfortPolicy.commandDisposition(
-                        act, lastReadings, config, preflight.passenger, seatCaps);
+                ComfortPolicy.CommandDisposition disposition = watchdogRound
+                        ? ComfortPolicy.watchdogDisposition(act,lastReadings,config,preflight.passenger,seatCaps,isMetricUnits())
+                        : ComfortPolicy.commandDisposition(act,lastReadings,config,preflight.passenger,seatCaps);
                 if (disposition == ComfortPolicy.CommandDisposition.SATISFIED) continue;
                 if (disposition == ComfortPolicy.CommandDisposition.PRESERVE) {
                     Log.i(TAG, "[hmgapi-comfort] preserving current state: " + act);
@@ -1187,9 +1189,10 @@ public final class ComfortEngine {
                 Map<String, String> check = lastReadings;
                 List<ComfortPolicy.Action> retry = new ArrayList<ComfortPolicy.Action>();
                 for (ComfortPolicy.Action act : candidates) {
-                    if (!explicitManualCheck && adjustmentTracker.isHeld(act)) continue;
-                    ComfortPolicy.CommandDisposition disposition = ComfortPolicy.commandDisposition(
-                            act, check, config, lastPassengerPresence, seatCaps);
+                    if (!watchdogRound && !explicitManualCheck && adjustmentTracker.isHeld(act)) continue;
+                    ComfortPolicy.CommandDisposition disposition = watchdogRound
+                            ? ComfortPolicy.watchdogDisposition(act,check,config,lastPassengerPresence,seatCaps,isMetricUnits())
+                            : ComfortPolicy.commandDisposition(act,check,config,lastPassengerPresence,seatCaps);
                     if (disposition == ComfortPolicy.CommandDisposition.SEND
                             || disposition == ComfortPolicy.CommandDisposition.DEFER) {
                         retry.add(act);

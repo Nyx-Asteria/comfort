@@ -75,3 +75,9 @@ adb shell am broadcast -n dev.lemoyne.comfort.emulator/dev.lemoyne.comfort.Emula
 adb shell am broadcast -n dev.lemoyne.comfort.emulator/dev.lemoyne.comfort.EmulatorReceiver -a dev.lemoyne.comfort.emulator.SET --es rear_seats left
 adb shell am broadcast -n dev.lemoyne.comfort.emulator/dev.lemoyne.comfort.EmulatorReceiver -a dev.lemoyne.comfort.emulator.SET --es rear_seats none
 ```
+
+## Temperature-controlled watchdog and equipment profiles
+
+Watchdog enabled: on changed temperature, reconcile exact enabled device targets including OFF and mode/level changes; do not apply inferred manual holds to watchdog writes. Unchanged temperature still skips. Startup, boarding and initial recovery retain conservative protections. Disabled passenger/rear/wheel policies are not managed; unavailable passenger occupancy prevents management when occupancy detection enabled. Unknown device state defers writes. At default thresholds 49°F driver low, 51°F driver off. A manually injected level can be overwritten on the next changed-temperature check. No writes merely because telemetry state changed.
+
+Named equipment selectors (emulator only): `--es profile k5_ex` or `--es profile rear_heat_test`, or `--es has_rear_heated_seats true` / false. Existing `rear_seats both/left/right/none` still works. Use one selector per patch. Rear test profile is synthetic. Future vehicle profiles can be added independently; production detection remains unchanged.
