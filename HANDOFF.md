@@ -1,3 +1,9 @@
+# Comfort 2.0.0 — firmware collection version correction
+
+2026-12-01. Owner clarified patch increment from latest firmware dumper version. Firmware-Dump 1.1.1 (branch 1.1, f423e148d7ebc06d051ada016524223718b2d05e) supersedes the 1.0.1 checkpoint below; retains all 1.1.0 behavior and adds the same missing OEM framework/fonts targets. CI and signing pending; no new vehicle capture. Use 1.1.1, not 1.0.1, for next authorized collection. Prior branch preserved, no Comfort runtime change.
+
+---
+
 # Comfort 2.0.0 — missing OEM assets queued in Firmware Dumper 1.0.1
 
 2026-12-01. Owner currently has no HMG-API installed; requested missing files added to firmware dumper 1.0 patch line. Firmware-Dump branch 1.0 commit 7fad68bf1b1af5ee09ca16b7122fffe65ec6ec3a adds framework-res.apk, exact candidate system/vendor font XML configuration and bounded nonrecursive /system/fonts and /vendor/fonts discovery (TTF/OTF/TTC). Existing 37 baseline hash skips retained. Existing Settings and launcher APK/ODEX archive files not newly requested. CI 46772595585 and 46772595168 pending at checkpoint; unsigned candidate, no device capture yet. Separate 1.1 branch untouched. Await next authorized USB capture for missing resource evidence; continue existing APK research meanwhile. Comfort source unchanged.
