@@ -47,6 +47,43 @@ final class CabinDisplay {
             default:throw new IllegalArgumentException("Unknown threshold");
         }
     }
+    /** Seven equally wide visual bands, independent of configuration and ambient temperature. */
+    static float spectrumBoundary(int index) { return index / 7f; }
+
+    static int[] spectrumThresholds(ComfortConfig c,boolean metric) {
+        return new int[]{threshold(c,0,metric),threshold(c,1,metric),threshold(c,2,metric),
+                threshold(c,4,metric),threshold(c,5,metric),threshold(c,6,metric)};
+    }
+
+    /**
+     * Nonlinear display scale: interpolate within each fixed band using its live threshold
+     * endpoints. Equal thresholds have zero temperature span; at exact equality choose
+     * the boundary of the highest eligible heat/vent stage, matching policy precedence.
+     * The visual band remains visible even when that stage has no temperature span.
+     */
+    static float spectrumPosition(ComfortConfig cfg,float temp,boolean metric,boolean vent) {
+        if(Float.isNaN(temp)||Float.isInfinite(temp))return Float.NaN;
+        int[] limits=spectrumThresholds(cfg,metric);
+        float min=Math.min(metric?-20f:-5f,limits[0]-5f);
+        float max=Math.max(metric?46f:115f,limits[vent?5:2]+5f);
+        if(temp<=min)return 0f;
+        if(temp>=max)return 1f;
+        int count=vent?6:3;
+        for(int i=0;i<count;i++){
+            if(temp==limits[i]){
+                int boundary=i+1;
+                if(i>=3)while(boundary<count&&limits[boundary]==temp)boundary++;
+                return spectrumBoundary(boundary);
+            }
+            if(temp<limits[i]){
+                float lo=i==0?min:limits[i-1];
+                return spectrumBoundary(i)+(temp-lo)/(limits[i]-lo)/7f;
+            }
+        }
+        float lo=limits[count-1],start=spectrumBoundary(count);
+        return start+(1f-start)*(temp-lo)/(max-lo);
+    }
+
     static boolean canStep(ComfortConfig c,int i,int delta,boolean metric) {
         return threshold(c,i,metric)!=threshold(c.withAdjustedThreshold(i,delta,metric),i,metric);
     }

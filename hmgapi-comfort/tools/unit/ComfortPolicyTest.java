@@ -1089,6 +1089,31 @@ public final class ComfortPolicyTest {
         diagnostics.complete(staleDiagnostic,"Stale result");
         check("watchdog diagnostic reset rejects old completion", "No scheduled check yet", diagnostics.status().result);
         check("watchdog diagnostic reset clears timestamp", -1L, diagnostics.status().lastEvaluation);
+        // Fixed spectrum: labels and marker follow thresholds, band geometry does not.
+        int[] spectrumDefaults = CabinDisplay.spectrumThresholds(def,false);
+        check("spectrum six Fahrenheit labels", "[25, 38, 50, 75, 85, 95]", java.util.Arrays.toString(spectrumDefaults));
+        check("spectrum six Celsius labels", "[-4, 3, 10, 24, 29, 35]", java.util.Arrays.toString(CabinDisplay.spectrumThresholds(def,true)));
+        for(int i=0;i<6;i++){
+            check("spectrum default boundary "+i, true, Math.abs(CabinDisplay.spectrumPosition(def,spectrumDefaults[i],false,true)-CabinDisplay.spectrumBoundary(i+1))<0.00001f);
+        }
+        check("spectrum neutral midpoint", true, Math.abs(CabinDisplay.spectrumPosition(def,62.5f,false,true)-0.5f)<0.00001f);
+        ComfortConfig shiftedSpectrum=def.withAdjustedThreshold(0,10,false).withAdjustedThreshold(1,5,false).withAdjustedThreshold(2,5,false);
+        check("spectrum label changes with threshold", 35, CabinDisplay.spectrumThresholds(shiftedSpectrum,false)[0]);
+        check("spectrum moved threshold retains fixed boundary", true, Math.abs(CabinDisplay.spectrumPosition(shiftedSpectrum,35f,false,true)-1f/7f)<0.00001f);
+        check("spectrum same ambient moves when thresholds change", true, CabinDisplay.spectrumPosition(shiftedSpectrum,25f,false,true)<CabinDisplay.spectrumPosition(def,25f,false,true));
+        check("spectrum settings toggles do not affect mapping", true, CabinDisplay.spectrumPosition(def.withClimateEnabled(false).withVentEnabled(false),62.5f,false,true)==CabinDisplay.spectrumPosition(def,62.5f,false,true));
+        check("spectrum Celsius neutral midpoint", true, Math.abs(CabinDisplay.spectrumPosition(def,17f,true,true)-0.5f)<0.00001f);
+        check("spectrum clamps cold extreme", true, CabinDisplay.spectrumPosition(def,-100f,false,true)==0f);
+        check("spectrum clamps warm extreme", true, CabinDisplay.spectrumPosition(def,200f,false,true)==1f);
+        check("spectrum unknown marker absent", true, Float.isNaN(CabinDisplay.spectrumPosition(def,Float.NaN,false,true)));
+        check("spectrum heat-only keeps heating boundary", true, Math.abs(CabinDisplay.spectrumPosition(def,50f,false,false)-3f/7f)<0.00001f);
+        check("spectrum heat-only ignores vent settings", true, CabinDisplay.spectrumPosition(def,90f,false,false)==CabinDisplay.spectrumPosition(def.withAdjustedThreshold(6,20,false),90f,false,false));
+        ComfortConfig tiedHeat=def.withAdjustedThreshold(0,100,false);
+        int[] tiedHeatLabels=CabinDisplay.spectrumThresholds(tiedHeat,false);
+        check("spectrum tied heating boundary uses high precedence", true, tiedHeatLabels[0]==tiedHeatLabels[1] && Math.abs(CabinDisplay.spectrumPosition(tiedHeat,tiedHeatLabels[0],false,true)-1f/7f)<0.00001f);
+        ComfortConfig tiedVent=def.withAdjustedThreshold(4,100,false);
+        int[] tiedVentLabels=CabinDisplay.spectrumThresholds(tiedVent,false);
+        check("spectrum tied ventilation boundary uses high precedence", true, tiedVentLabels[3]==tiedVentLabels[5] && Math.abs(CabinDisplay.spectrumPosition(tiedVent,tiedVentLabels[3],false,true)-6f/7f)<0.00001f);
         System.exit(fail);
     }
 }

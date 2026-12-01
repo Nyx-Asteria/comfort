@@ -119,34 +119,38 @@ final class KiaControls {
         void bind(ComfortConfig next,float temp,boolean vent,boolean metric){
             cfg=next;ambient=temp;this.vent=vent;this.metric=metric;invalidate();
         }
-        private float at(float value,float min,float max){
-            return Math.max(0,Math.min(1,(value-min)/(max-min)))*getWidth();
-        }
         @Override protected void onDraw(Canvas c){
-            float min=metric?-20:-5,max=metric?46:115;
-            int hh=CabinDisplay.threshold(cfg,0,metric),hm=CabinDisplay.threshold(cfg,1,metric),
-                hl=CabinDisplay.threshold(cfg,2,metric),vl=CabinDisplay.threshold(cfg,4,metric),
-                vm=CabinDisplay.threshold(cfg,5,metric),vh=CabinDisplay.threshold(cfg,6,metric);
-            min=Math.min(min,hh-5);max=Math.max(max,vent?vh+5:hl+5);
-            float[] points={0,at(hh,min,max),at(hm,min,max),at(hl,min,max),
-                vent?at(vl,min,max):getWidth(),vent?at(vm,min,max):getWidth(),
-                vent?at(vh,min,max):getWidth(),getWidth()};
+            int[] thresholds=CabinDisplay.spectrumThresholds(cfg,metric);
             int neutral=k.night?0xff454552:0xffc9c5d2;
             int[] colors={0xffbd6656,0xffd28b72,0xffe5b69a,neutral,0xff8baed0,0xff5a88bd,0xff3d64a6};
-            float top=k.d(7),bottom=k.d(11);
+            float top=k.d(7),bottom=k.d(11),width=getWidth();
+            // Neither temperature thresholds nor automation switches change the reference palette or band widths.
+            // Unsupported ventilation is a neutral continuation, not an available cooling stage.
             for(int i=0;i<colors.length;i++){
-                p.setColor(cfg.climateEnabled&&(i<4||cfg.ventEnabled)?colors[i]:neutral);
-                c.drawRect(points[i],top,points[i+1],bottom,p);
+                p.setColor(!vent&&i>=4?neutral:colors[i]);
+                c.drawRect(width*CabinDisplay.spectrumBoundary(i),top,
+                        width*CabinDisplay.spectrumBoundary(i+1),bottom,p);
             }
-            if(!Float.isNaN(ambient)){
-                float x=Math.max(k.d(1),Math.min(getWidth()-k.d(1),at(ambient,min,max)));
+            float position=CabinDisplay.spectrumPosition(cfg,ambient,metric,vent);
+            if(!Float.isNaN(position)){
+                float x=Math.max(k.d(1),Math.min(width-k.d(1),width*position));
                 p.setColor(k.text);p.setStrokeWidth(Math.max(1,k.d(1)));
                 c.drawLine(x,top-k.d(3),x,bottom+k.d(3),p);
             }
-            p.setColor(k.secondary);p.setTextSize(k.d(9));p.setTextAlign(Paint.Align.LEFT);
-            c.drawText("Heating",0,k.d(23),p);
-            p.setTextAlign(Paint.Align.CENTER);c.drawText("Neutral",getWidth()*0.5f,k.d(23),p);
-            if(vent){p.setTextAlign(Paint.Align.RIGHT);c.drawText("Ventilation",getWidth(),k.d(23),p);}
+            p.setColor(k.secondary);p.setTextSize(k.d(9));p.setTextAlign(Paint.Align.CENTER);
+            int count=vent?6:3;
+            // Each live threshold belongs to its fixed boundary, including repeated values.
+            // Fit all labels even at narrow widths; no collision-based omissions.
+            float widest=0;
+            for(int i=0;i<count;i++)widest=Math.max(widest,p.measureText(thresholds[i]+"°"));
+            if(widest>width/7f-k.d(2)&&widest>0)
+                p.setTextSize(Math.max(1,p.getTextSize()*(width/7f-k.d(2))/widest));
+            for(int i=0;i<count;i++)
+                c.drawText(thresholds[i]+"°",width*CabinDisplay.spectrumBoundary(i+1),k.d(22),p);
+            p.setTextSize(k.d(9));p.setTextAlign(Paint.Align.LEFT);
+            c.drawText("Heating",0,k.d(34),p);
+            p.setTextAlign(Paint.Align.CENTER);c.drawText("Neutral",width*(vent?0.5f:5f/7f),k.d(34),p);
+            if(vent){p.setTextAlign(Paint.Align.RIGHT);c.drawText("Ventilation",width,k.d(34),p);}
         }
     }
     private KiaControls(){}

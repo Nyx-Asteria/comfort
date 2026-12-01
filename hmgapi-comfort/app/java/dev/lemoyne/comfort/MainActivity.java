@@ -303,7 +303,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
                 power.setText(ignition+" · "+(snapshot.connected?"HMG-API":"Disconnected"));
             }});
             final KiaControls.TemperatureSpectrum spectrum=new KiaControls.TemperatureSpectrum(k);
-            weather.addView(spectrum,new LinearLayout.LayoutParams(-1,d(29)));
+            weather.addView(spectrum,new LinearLayout.LayoutParams(-1,d(39)));
             bind(new Runnable(){public void run(){spectrum.bind(current,
                     snapshot.metricUnits?ComfortPolicy.readAmbientC(snapshot.readings):ComfortPolicy.readAmbientF(snapshot.readings),
                     snapshot.seatCaps.isFrontVentSupported(),snapshot.metricUnits);}});
