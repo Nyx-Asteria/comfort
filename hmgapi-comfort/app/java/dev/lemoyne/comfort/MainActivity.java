@@ -34,6 +34,11 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     private int page;
     private boolean resumed;
     private final TextView[] nav = new TextView[PAGES.length];
+    private final View[] navRows = new View[PAGES.length];
+    private final View[] navMarkers = new View[PAGES.length];
+    private final ComfortIcons[] navIcons = new ComfortIcons[PAGES.length];
+    private static final int[] NAV_ICONS = {ComfortIcons.CLOCK, ComfortIcons.SEAT_WAVE,
+            ComfortIcons.SEAT_VENT, ComfortIcons.WHEEL, ComfortIcons.PERSON, ComfortIcons.SLIDERS};
     private final View[] panes = new View[PAGES.length];
 
     @Override protected void onCreate(Bundle state) {
@@ -109,42 +114,53 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     private void refresh() {
         if (!snapshot.seatCaps.isFrontVentSupported() && page == 2) page = 0;
         for (int i=0;i<PAGES.length;i++) {
-            nav[i].setVisibility(i==2 && !snapshot.seatCaps.isFrontVentSupported() ? View.GONE : View.VISIBLE);
-            nav[i].setBackground(k.press(i==page ? k.selected : Color.TRANSPARENT,false));
+            navRows[i].setVisibility(i==2 && !snapshot.seatCaps.isFrontVentSupported() ? View.GONE : View.VISIBLE);
+            navRows[i].setBackground(k.press(i==page ? k.selected : Color.TRANSPARENT,false));
+            navMarkers[i].setBackgroundColor(i==page?k.accent:Color.TRANSPARENT);
             nav[i].setTextColor(i==page ? k.text : k.secondary);
+            navIcons[i].setColor(i==page?k.text:k.secondary);
             panes[i].setVisibility(i==page ? View.VISIBLE : View.GONE);
         }
         for (Runnable r : bindings) r.run();
     }
     private void build() {
         bindings.clear();
-        ComfortTheme.apply(this); // reuse only original seasonal spectrum drawing
+        ComfortTheme.apply(this);
         LinearLayout root = column();
         root.setBackground(k.background());
         // OEM SystemUI owns the status bar: do not request fullscreen, overlay or immersive flags.
         FrameLayout header = new FrameLayout(this);
-        TextView title = k.label("Comfort", 22, k.text);
+        TextView title = k.label("Comfort", 18, k.text);
         title.setGravity(Gravity.CENTER);
         header.addView(title,new FrameLayout.LayoutParams(-1,-1));
-        TextView back = button("‹",new View.OnClickListener(){public void onClick(View v){finish();}});
-        back.setContentDescription("Back");
-        FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(d(48),d(40),Gravity.LEFT|Gravity.CENTER_VERTICAL);
-        backParams.leftMargin=d(10);
-        header.addView(back,backParams);
-        root.addView(header,new LinearLayout.LayoutParams(-1,d(46)));
+        root.addView(header,new LinearLayout.LayoutParams(-1,d(32)));
         divider(root);
         LinearLayout body = row();
         body.setGravity(Gravity.TOP);
         LinearLayout rail = column();
-        rail.setPadding(d(5),d(4),d(5),d(4));
         for (int i=0;i<PAGES.length;i++) {
             final int index=i;
-            TextView n = k.label(PAGES[i],16,k.secondary);
-            n.setPadding(d(14),0,d(6),0);
-            n.setFocusable(true);
-            n.setOnClickListener(new View.OnClickListener(){public void onClick(View v){page=index;refresh();}});
+            LinearLayout group=column();
+            navRows[i]=group;
+            LinearLayout line=row();
+            View marker=new View(this);
+            navMarkers[i]=marker;
+            line.addView(marker,new LinearLayout.LayoutParams(d(2),-1));
+            View iconView=new View(this);
+            navIcons[i]=new ComfortIcons(NAV_ICONS[i],k.secondary);
+            iconView.setBackground(navIcons[i]);
+            LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(d(17),d(17));
+            iconParams.setMargins(d(11),0,d(9),0);
+            line.addView(iconView,iconParams);
+            TextView n=k.label(PAGES[i],14,k.secondary);
             nav[i]=n;
-            rail.addView(n,new LinearLayout.LayoutParams(-1,d(43)));
+            line.addView(n,new LinearLayout.LayoutParams(0,-1,1f));
+            group.addView(line,new LinearLayout.LayoutParams(-1,d(38)));
+            divider(group);
+            group.setContentDescription(PAGES[i]);
+            group.setFocusable(true);
+            group.setOnClickListener(new View.OnClickListener(){public void onClick(View v){page=index;refresh();}});
+            rail.addView(group,new LinearLayout.LayoutParams(-1,-2));
         }
         ScrollView railScroll = new ScrollView(this);
         railScroll.setVerticalScrollBarEnabled(false);
@@ -155,7 +171,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
         FrameLayout stage=new FrameLayout(this);
         for(int i=0;i<PAGES.length;i++){
             LinearLayout content=column();
-            content.setPadding(d(16),d(7),d(28),d(10));
+            content.setPadding(d(12),d(7),d(14),d(8));
             populate(content,i);
             ScrollView scroll=new ScrollView(this);
             scroll.setVerticalScrollBarEnabled(false);
@@ -175,11 +191,11 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     }
     private LinearLayout setting(LinearLayout parent,String title,String sub) {
         LinearLayout r=row();
-        r.setMinimumHeight(d(47));
+        r.setMinimumHeight(d(40));
         r.setPadding(0,d(5),0,d(5));
         LinearLayout labels=column();
-        labels.addView(k.label(title,16,k.text));
-        if(sub!=null) labels.addView(k.label(sub,12,k.secondary));
+        labels.addView(k.label(title,14,k.text));
+        if(sub!=null) labels.addView(k.label(sub,11,k.secondary));
         r.addView(labels,new LinearLayout.LayoutParams(0,-2,1f));
         parent.addView(r,new LinearLayout.LayoutParams(-1,-2));
         divider(parent);
@@ -194,7 +210,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             public void onCheckedChanged(CompoundButton button,boolean checked){
                 if(!control.isBinding())model.change(checked);
             }});
-        r.addView(control,new LinearLayout.LayoutParams(d(72),d(38)));
+        r.addView(control,new LinearLayout.LayoutParams(d(56),d(30)));
         bind(new Runnable(){public void run(){control.bind(model.value());}});
     }
     private interface NumberModel { String value(); void step(int delta); boolean enabled(); boolean canStep(int delta); }
@@ -271,29 +287,49 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     private void populate(LinearLayout parent,int index) {
         switch(index) {
         case 0:
-            final TextView temp=k.label("",30,k.text);parent.addView(temp,new LinearLayout.LayoutParams(-1,d(41)));
-            bind(new Runnable(){public void run(){temp.setText("Outside  "+ambient());}});
+            LinearLayout overview=row();
+            overview.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout weather=column();
+            weather.setPadding(0,0,d(9),0);
+            weather.addView(k.label("Outside temperature",11,k.secondary));
+            final TextView temp=k.label("",30,k.text);
+            weather.addView(temp,new LinearLayout.LayoutParams(-1,d(34)));
+            final TextView power=k.label("",11,k.secondary);
+            weather.addView(power,new LinearLayout.LayoutParams(-1,d(17)));
+            bind(new Runnable(){public void run(){
+                temp.setText(ambient());
+                String ignition=snapshot.cabinState.ignOn==1?"Ignition on":
+                        snapshot.cabinState.ignOn==0?"Ignition standby":"Ignition unknown";
+                power.setText(ignition+" · "+(snapshot.connected?"HMG-API":"Disconnected"));
+            }});
+            final KiaControls.TemperatureSpectrum spectrum=new KiaControls.TemperatureSpectrum(k);
+            weather.addView(spectrum,new LinearLayout.LayoutParams(-1,d(29)));
+            bind(new Runnable(){public void run(){spectrum.bind(current,
+                    snapshot.metricUnits?ComfortPolicy.readAmbientC(snapshot.readings):ComfortPolicy.readAmbientF(snapshot.readings),
+                    snapshot.seatCaps.isFrontVentSupported(),snapshot.metricUnits);}});
+            overview.addView(weather,new LinearLayout.LayoutParams(0,-2,42f));
             LinearLayout front=row();
             tile(front,"Driver","driver",false,false);
             tile(front,"Passenger","passenger",false,false);
-            tile(front,"Steering wheel","wheel",true,false);
-            parent.addView(front,new LinearLayout.LayoutParams(-1,-2));
+            tile(front,"Wheel","wheel",true,false);
+            overview.addView(front,new LinearLayout.LayoutParams(0,-2,58f));
+            parent.addView(overview,new LinearLayout.LayoutParams(-1,-2));
             final LinearLayout rear=row();
             tile(rear,"Rear left","rear_left",false,true);
             tile(rear,"Rear right","rear_right",false,true);
             parent.addView(rear,new LinearLayout.LayoutParams(-1,-2));
             bind(new Runnable(){public void run(){rear.setVisibility(snapshot.seatCaps.isRearLeftHeatSupported()
                     ||snapshot.seatCaps.isRearRightHeatSupported()?View.VISIBLE:View.GONE);}});
-            final ComfortWidgets.SpectrumBarView spectrum=new ComfortWidgets.SpectrumBarView(this);
-            parent.addView(spectrum,new LinearLayout.LayoutParams(-1,-2));
-            bind(new Runnable(){public void run(){spectrum.update(current,ComfortPolicy.readAmbientF(snapshot.readings),
-                    ComfortPolicy.readAmbientC(snapshot.readings),snapshot.seatCaps.isFrontVentSupported(),snapshot.metricUnits);}});
-            toggle(parent,"Automatic climate","Apply seat and wheel comfort on vehicle start",new Toggle(){public boolean value(){return current.climateEnabled;}public void change(boolean v){save(current.withClimateEnabled(v));}});
-            toggle(parent,"Activation notice",null,new Toggle(){public boolean value(){return current.toastOnApply;}public void change(boolean v){save(current.withToastOnApply(v));}});
-            parent.addView(button("Run climate check",new View.OnClickListener(){public void onClick(View v){engine.triggerClimateNow();}}),new LinearLayout.LayoutParams(-1,d(38)));
-            final TextView status=k.label("",12,k.secondary);status.setPadding(0,d(7),0,0);
-            parent.addView(status);
-            bind(new Runnable(){public void run(){status.setText((snapshot.connected?"HMG-API connected":"HMG-API unavailable")+" · "+snapshot.lastClimateStatus);}});
+            divider(parent);
+            toggle(parent,"Automatic climate comfort","Apply initial seat and wheel settings",new Toggle(){public boolean value(){return current.climateEnabled;}public void change(boolean v){save(current.withClimateEnabled(v));}});
+            toggle(parent,"Show activation notification",null,new Toggle(){public boolean value(){return current.toastOnApply;}public void change(boolean v){save(current.withToastOnApply(v));}});
+            LinearLayout footer=row();
+            final TextView status=k.label("",12,k.secondary);
+            status.setPadding(0,0,d(6),0);
+            footer.addView(status,new LinearLayout.LayoutParams(0,-2,1f));
+            bind(new Runnable(){public void run(){status.setText(snapshot.lastClimateStatus);}});
+            footer.addView(button("Run Climate Check",new View.OnClickListener(){public void onClick(View v){engine.triggerClimateNow();}}),new LinearLayout.LayoutParams(d(148),d(32)));
+            parent.addView(footer,new LinearLayout.LayoutParams(-1,d(40)));
             break;
         case 1:
             thresholdRow(parent,"High","At or below",0);

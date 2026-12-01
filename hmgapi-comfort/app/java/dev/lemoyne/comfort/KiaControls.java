@@ -32,8 +32,8 @@ final class KiaControls {
         }
         boolean isBinding() {return binding;}
         @Override protected void onDraw(Canvas c) {
-            float w=Math.min(getWidth()-k.d(10),k.d(48));
-            float h=Math.min(getHeight()-k.d(6),k.d(24));
+            float w=Math.min(getWidth()-k.d(8),k.d(35));
+            float h=Math.min(getHeight()-k.d(6),k.d(17));
             if(w<=0||h<=0)return;
             float x=(getWidth()-w)*0.5f,y=(getHeight()-h)*0.5f;
             float r=h*0.5f;
@@ -62,21 +62,20 @@ final class KiaControls {
             super(theme.context);k=theme;this.wheel=wheel;
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER);
-            setPadding(k.d(5),k.d(4),k.d(5),k.d(4));
-            setBackground(k.shape(k.panel,true));
-            label=k.label(title,13,k.text);label.setGravity(Gravity.CENTER);
-            addView(label,new LayoutParams(-1,k.d(20)));
+            setPadding(k.d(2),k.d(2),k.d(2),k.d(2));
             indicator=new Indicator(theme,wheel);
-            addView(indicator,new LayoutParams(-1,k.d(36)));
-            value=k.label("Unknown",12,k.secondary);value.setGravity(Gravity.CENTER);
-            addView(value,new LayoutParams(-1,k.d(20)));
+            addView(indicator,new LayoutParams(-1,k.d(44)));
+            label=k.label(title,11,k.secondary);label.setGravity(Gravity.CENTER);
+            addView(label,new LayoutParams(-1,k.d(17)));
+            value=k.label("Unknown",10,k.secondary);value.setGravity(Gravity.CENTER);
+            addView(value,new LayoutParams(-1,-2));
         }
         void bind(CabinDisplay state,String detail) {
             String description=state.label(wheel);
-            value.setText(detail==null?description:description+" · "+detail);
+            value.setText(description);
             value.setTextColor(state.mode==CabinDisplay.HEAT?k.heat:state.mode==CabinDisplay.VENT?k.cool:k.secondary);
             indicator.bind(state);
-            setContentDescription(label.getText()+", "+value.getText());
+            setContentDescription(label.getText()+", "+value.getText()+(detail==null?"":", "+detail));
         }
     }
 
@@ -87,28 +86,67 @@ final class KiaControls {
         CabinDisplay state;
         Indicator(KiaUi theme,boolean wheel) {
             super(theme.context);k=theme;this.wheel=wheel;
-            icon=new ComfortIcons(wheel?ComfortIcons.WHEEL:ComfortIcons.SEAT_WAVE,k.secondary);
+            icon=new ComfortIcons(wheel?ComfortIcons.WHEEL:ComfortIcons.SEAT_OUTLINE,k.secondary);
         }
         void bind(CabinDisplay next){state=next;invalidate();}
         @Override protected void onDraw(Canvas c) {
             int color=state==null?k.secondary:state.mode==CabinDisplay.HEAT?k.heat:
                     state.mode==CabinDisplay.VENT?k.cool:k.secondary;
-            int size=Math.min(k.d(28),getHeight()-k.d(2));
+            int size=Math.min(k.d(32),getHeight()-k.d(10));
             if(size<=0)return;
-            int total=wheel?size:size+k.d(30);
-            int x=(getWidth()-total)/2;
-            int y=(getHeight()-size)/2;
+            int x=(getWidth()-size)/2,y=k.d(1);
             icon.setColor(color);
             icon.setBounds(x,y,x+size,y+size);icon.draw(c);
-            // Wheel has exactly one on/off indicator, never three heat stages.
-            if(wheel)return;
+            int count=wheel?1:3;
             int level=state==null?0:state.level;
-            float left=x+size+k.d(5);
-            for(int i=0;i<3;i++){
+            float width=k.d(wheel?17:9),gap=k.d(3);
+            float left=(getWidth()-(count*width+(count-1)*gap))*0.5f;
+            for(int i=0;i<count;i++){
                 paint.setColor(i<level?color:k.line);
-                float top=y+size-(i+1)*k.d(6);
-                c.drawRect(left+i*k.d(7),top,left+i*k.d(7)+k.d(4),y+size,paint);
+                float pos=left+i*(width+gap);
+                c.drawRect(pos,y+size+k.d(4),pos+width,y+size+k.d(6),paint);
             }
+        }
+    }
+    /** Compact flat warm-red / neutral / cool-blue spectrum from the approved demo. */
+    static final class TemperatureSpectrum extends View {
+        private final KiaUi k;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private ComfortConfig cfg=ComfortConfig.defaults();
+        private float ambient=Float.NaN;
+        private boolean vent=true,metric;
+        TemperatureSpectrum(KiaUi theme){super(theme.context);k=theme;}
+        void bind(ComfortConfig next,float temp,boolean vent,boolean metric){
+            cfg=next;ambient=temp;this.vent=vent;this.metric=metric;invalidate();
+        }
+        private float at(float value,float min,float max){
+            return Math.max(0,Math.min(1,(value-min)/(max-min)))*getWidth();
+        }
+        @Override protected void onDraw(Canvas c){
+            float min=metric?-20:-5,max=metric?46:115;
+            int hh=CabinDisplay.threshold(cfg,0,metric),hm=CabinDisplay.threshold(cfg,1,metric),
+                hl=CabinDisplay.threshold(cfg,2,metric),vl=CabinDisplay.threshold(cfg,4,metric),
+                vm=CabinDisplay.threshold(cfg,5,metric),vh=CabinDisplay.threshold(cfg,6,metric);
+            min=Math.min(min,hh-5);max=Math.max(max,vent?vh+5:hl+5);
+            float[] points={0,at(hh,min,max),at(hm,min,max),at(hl,min,max),
+                vent?at(vl,min,max):getWidth(),vent?at(vm,min,max):getWidth(),
+                vent?at(vh,min,max):getWidth(),getWidth()};
+            int neutral=k.night?0xff454552:0xffc9c5d2;
+            int[] colors={0xffbd6656,0xffd28b72,0xffe5b69a,neutral,0xff8baed0,0xff5a88bd,0xff3d64a6};
+            float top=k.d(7),bottom=k.d(11);
+            for(int i=0;i<colors.length;i++){
+                p.setColor(cfg.climateEnabled&&(i<4||cfg.ventEnabled)?colors[i]:neutral);
+                c.drawRect(points[i],top,points[i+1],bottom,p);
+            }
+            if(!Float.isNaN(ambient)){
+                float x=Math.max(k.d(1),Math.min(getWidth()-k.d(1),at(ambient,min,max)));
+                p.setColor(k.text);p.setStrokeWidth(Math.max(1,k.d(1)));
+                c.drawLine(x,top-k.d(3),x,bottom+k.d(3),p);
+            }
+            p.setColor(k.secondary);p.setTextSize(k.d(9));p.setTextAlign(Paint.Align.LEFT);
+            c.drawText("Heating",0,k.d(23),p);
+            p.setTextAlign(Paint.Align.CENTER);c.drawText("Neutral",getWidth()*0.5f,k.d(23),p);
+            if(vent){p.setTextAlign(Paint.Align.RIGHT);c.drawText("Ventilation",getWidth(),k.d(23),p);}
         }
     }
     private KiaControls(){}
