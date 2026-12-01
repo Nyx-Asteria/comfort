@@ -19,7 +19,7 @@ final class KiaUi {
     final float scale;
     KiaUi(Context c) {
         context = c;
-        night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        night = ComfortUiBackendFactory.forceDark() || (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 != Configuration.UI_MODE_NIGHT_NO;
         float widthDp = c.getResources().getDisplayMetrics().widthPixels /
                 c.getResources().getDisplayMetrics().density;

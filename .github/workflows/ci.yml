@@ -43,3 +43,27 @@ jobs:
 
   mod:
     uses: Open-HMG/HMG-API/.github/workflows/mod.yml@v1.1.0
+
+  emulator:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Host simulated signal tests
+        run: bash emulator/test.sh
+      - name: Android API 19 tools
+        run: |
+          printf 'y\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-19" "build-tools;35.0.0"
+      - name: Build and verify standalone emulator APK
+        run: bash emulator/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Comfort-Emulator-${{ github.sha }}
+          path: out/emulator/*
+          if-no-files-found: error
+          retention-days: 14

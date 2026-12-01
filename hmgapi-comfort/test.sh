@@ -31,6 +31,10 @@ has "apk contains CabinPushBridge" "Ldev/lemoyne/comfort/CabinPushBridge;" "$DEX
 check "apk omits removed ComfortUsbExporter" no "$(echo "$DEX_STRINGS" | grep -q 'Ldev/lemoyne/comfort/ComfortUsbExporter;' && echo yes || echo no)"
 check "manifest omits BOOT_COMPLETED broadcast wake" no "$(grep -q 'BOOT_COMPLETED' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
 has "apk bundles HmgApi client" "Lhmgapi/client/HmgApi;" "$DEX_STRINGS"
+for forbidden in EmulatorBackend EmulatorVehicle EmulatorReceiver; do
+    check "production APK excludes $forbidden" no "$(echo "$DEX_STRINGS" | grep -Fq "Ldev/lemoyne/comfort/$forbidden;" && echo yes || echo no)"
+done
+check "production manifest excludes emulator receiver" no "$(grep -Eq 'EmulatorReceiver|dev.lemoyne.comfort.emulator' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
 
 for ic in icon.png icon_night.png icon_disabled.png icon_disabled_night.png; do
     check "launcher tile $ic exists" yes "$(test -f "$M/icons/$ic" && echo yes || echo no)"

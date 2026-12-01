@@ -1,7 +1,6 @@
 package dev.lemoyne.comfort;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -20,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Six native pages. UI only edits ComfortConfig or requests the existing manual climate check. */
-public final class MainActivity extends Activity implements ComfortEngine.Listener {
+public final class MainActivity extends Activity implements ComfortUiBackend.Listener {
     private static final String[] PAGES = {"General", "Seat Heating", "Seat Ventilation",
             "Steering Wheel", "Passenger Settings", "Advanced"};
     private static final String[] POLICIES = {ComfortConfig.POLICY_OFF,
@@ -28,8 +27,8 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
     private static final String[] POLICY_LABELS = {"Off", "−1 step", "Match"};
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Runnable> bindings = new ArrayList<Runnable>();
-    private ComfortEngine engine;
-    private ComfortEngine.Snapshot snapshot;
+    private ComfortUiBackend engine;
+    private ComfortUiBackend.Snapshot snapshot;
     private ComfortConfig current = ComfortConfig.defaults();
     private KiaUi k;
     private int page;
@@ -43,11 +42,9 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
                 : android.R.style.Theme_Holo_Light_NoActionBar);
         super.onCreate(state);
         if (state != null) page = ComfortConfig.clamp(state.getInt("page",0),0,PAGES.length-1);
-        startService(new Intent(this, ComfortService.class).setAction(ComfortService.ACTION_ENSURE_RUNNING));
-        engine = ComfortEngine.getInstance(this);
+        engine = ComfortUiBackendFactory.open(this);
         snapshot = engine.snapshot();
         current = snapshot.config;
-        engine.ensureStarted();
         build();
     }
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -73,7 +70,7 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         k = new KiaUi(this);
         build();
     }
-    @Override public void onStateUpdated(final ComfortEngine.Snapshot next) {
+    @Override public void onStateUpdated(final ComfortUiBackend.Snapshot next) {
         ui.post(new Runnable() {
             @Override public void run() {
                 if (!resumed || isFinishing()) return;
