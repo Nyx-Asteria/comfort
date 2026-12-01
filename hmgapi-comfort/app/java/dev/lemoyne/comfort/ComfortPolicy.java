@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Pure-Java decision logic and session trackers for Comfort & Startup, testable on a desktop JVM.
+ * Pure-Java decision logic and session trackers for Comfort, testable on a desktop JVM.
  */
 public final class ComfortPolicy {
     /**
@@ -948,15 +948,6 @@ public final class ComfortPolicy {
                 || message.contains("unknown command");
     }
 
-    /**
-     * True only when CAN positively confirms EV Ready propulsion with gear out of Park (R/N/D),
-     * preventing uninitialized cold-boot gear_p_status (0/-1) from prematurely aborting startup_notice.
-     */
-    public static boolean isConfirmedOutOfPark(Map<String, String> readings) {
-        if (readings == null) return false;
-        return "1".equals(readings.get("hv.ready")) && "0".equals(readings.get("gear.park"));
-    }
-
     public static String levelName(int level) {
         return level >= 3 ? "high" : (level == 2 ? "medium" : "low");
     }
@@ -1153,70 +1144,11 @@ public final class ComfortPolicy {
         }
     }
 
-    /**
-     * Tracks startup safety notice dismissal across cold boots, SCREEN_OFF/SCREEN_ON, and QuickBoot STR suspends.
-     */
-    public static final class WelcomeTracker {
-        private boolean pending = true;   // armed on initial cold boot
-        private boolean screenOn = true;
-        private long wakeAtMs;
-        private long lastSleepGap = Long.MIN_VALUE;
-        private long lastWakeSeq = Long.MIN_VALUE;
-
-        public WelcomeTracker(long nowMs) {
-            this.wakeAtMs = nowMs;
-        }
-
-        public synchronized void onScreenOff() {
-            screenOn = false;
-            pending = true;
-        }
-
-        public synchronized void onScreenOn(long nowMs) {
-            if (!screenOn || pending) {
-                wakeAtMs = nowMs;
-            }
-            screenOn = true;
-            if (!pending) pending = true;
-        }
-
-        public synchronized void onSuspendCheck(long sleepGapMs, long nowMs) {
-            if (lastSleepGap != Long.MIN_VALUE && sleepGapMs - lastSleepGap >= 3000L) {
-                pending = true;
-                screenOn = true;
-                wakeAtMs = nowMs;
-            }
-            lastSleepGap = sleepGapMs;
-        }
-
-        public synchronized void onWakeSeqCheck(long wakeSeq, long nowMs) {
-            if (lastWakeSeq != Long.MIN_VALUE && wakeSeq > lastWakeSeq) {
-                pending = true;
-                screenOn = true;
-                wakeAtMs = nowMs;
-            }
-            lastWakeSeq = wakeSeq;
-        }
-
-        public synchronized boolean isPending() {
-            return pending && screenOn;
-        }
-
-        public synchronized boolean readyToDismiss(long nowMs, int delayMs) {
-            return pending && screenOn && (nowMs - wakeAtMs >= delayMs);
-        }
-
-        public synchronized void markDone() {
-            pending = false;
-        }
-    }
-
     /** Default cold-boot deferral window (ms after sys.boot_completed=1) before starting ComfortService/climate. */
     public static final long COLD_BOOT_RUNWAY_MS = 12_000L;
 
     /**
-     * True when the vehicle is in a silent parked wake or Mobis dark standby where neither the
-     * startup notice dismisser nor background cabin/IPC polling should run:
+     * True when the vehicle is in a silent parked wake or Mobis dark standby where background cabin/IPC polling should not run:
      *  - When OEM Micom power status is OFF (2), DELAY_MODE (6), or PREPARING_OFF (7)—including
      *    unoccupied Bluelink Remote Climate Preconditioning ({@code powerStatus == 6, ignOn == 1,
      *    mobisSleeping == 1})—true unless the display is confirmed awake ({@code mobisSleeping == 0}).

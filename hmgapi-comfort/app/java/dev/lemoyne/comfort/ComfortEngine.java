@@ -22,8 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Background coordinator for Comfort & Startup:
- * - Event-driven startup notice dismissal on cold boot and QuickBoot wake
+ * Background coordinator for Comfort:
  * - Multi-tier cold/warm seat & steering wheel climate on EV Ready and plugged-in/Utility cabin sessions
  */
 public final class ComfortEngine {
@@ -51,7 +50,6 @@ public final class ComfortEngine {
         public final OccupantSignalProbe.CabinState cabinState;
         public final OccupantSignalProbe.SeatCapabilities seatCaps;
         public final String lastClimateStatus;
-        public final String lastWelcomeStatus;
         public final boolean connected;
         public final boolean metricUnits;
         public final long configSeq;
@@ -63,10 +61,9 @@ public final class ComfortEngine {
                 OccupantSignalProbe.CabinState cabinState,
                 OccupantSignalProbe.SeatCapabilities seatCaps,
                 String lastClimateStatus,
-                String lastWelcomeStatus,
                 boolean connected) {
             this(config, readings, passengerPresence, cabinState, seatCaps,
-                    lastClimateStatus, lastWelcomeStatus, connected, false, 0L);
+                    lastClimateStatus, connected, false, 0L);
         }
 
         Snapshot(
@@ -76,11 +73,10 @@ public final class ComfortEngine {
                 OccupantSignalProbe.CabinState cabinState,
                 OccupantSignalProbe.SeatCapabilities seatCaps,
                 String lastClimateStatus,
-                String lastWelcomeStatus,
                 boolean connected,
                 boolean metricUnits) {
             this(config, readings, passengerPresence, cabinState, seatCaps,
-                    lastClimateStatus, lastWelcomeStatus, connected, metricUnits, 0L);
+                    lastClimateStatus, connected, metricUnits, 0L);
         }
 
         Snapshot(
@@ -90,7 +86,6 @@ public final class ComfortEngine {
                 OccupantSignalProbe.CabinState cabinState,
                 OccupantSignalProbe.SeatCapabilities seatCaps,
                 String lastClimateStatus,
-                String lastWelcomeStatus,
                 boolean connected,
                 boolean metricUnits,
                 long configSeq) {
@@ -106,7 +101,6 @@ public final class ComfortEngine {
                     ? OccupantSignalProbe.SeatCapabilities.UNKNOWN
                     : seatCaps;
             this.lastClimateStatus = lastClimateStatus;
-            this.lastWelcomeStatus = lastWelcomeStatus;
             this.connected = connected;
             this.metricUnits = metricUnits;
             this.configSeq = configSeq;
@@ -188,8 +182,6 @@ public final class ComfortEngine {
             new ComfortPolicy.ClimateAdjustmentTracker();
     private final ComfortPolicy.PassengerBoardingTracker boardingTracker =
             new ComfortPolicy.PassengerBoardingTracker();
-    private final ComfortPolicy.WelcomeTracker welcomeTracker =
-            new ComfortPolicy.WelcomeTracker(SystemClock.elapsedRealtime());
     private final OccupantSignalProbe.LoopbackClient occupancyClient =
             new OccupantSignalProbe.LoopbackClient(OccupantSignalProbe.DEFAULT_PORT, null);
 
@@ -203,12 +195,10 @@ public final class ComfortEngine {
             OccupantSignalProbe.SeatCapabilities.UNKNOWN;
     private volatile int tempUnit = OccupantSignalProbe.TEMP_UNIT_UNKNOWN;
     private volatile String lastClimateStatus = "Waiting for vehicle start";
-    private volatile String lastWelcomeStatus = "Armed for startup";
     private volatile boolean connected;
     private volatile boolean running;
     private volatile boolean reloadSettings = true;
     private volatile boolean forceClimateRun;
-    private volatile boolean forceWelcomeRun;
     private volatile boolean mobisAwake = true;
     private volatile boolean uiForeground;
     private final Object wakeLock = new Object();
@@ -218,8 +208,6 @@ public final class ComfortEngine {
     private boolean lastPublicStateDisabled;
     private Thread worker;
     private Thread saveWorker;
-    private int welcomeAttempts;
-    private int outOfParkWelcomeChecks;
     private int tempTimeoutRetries;
     private long lastEngineSleepGap = Long.MIN_VALUE;
     private long lastEngineWakeSeq = Long.MIN_VALUE;
@@ -356,7 +344,7 @@ public final class ComfortEngine {
         }
         return new Snapshot(cfg, new LinkedHashMap<String, String>(lastReadings),
                 lastPassengerPresence, lastCabinState, seatCaps,
-                lastClimateStatus, lastWelcomeStatus, connected, isMetricUnits(), seq);
+                lastClimateStatus, connected, isMetricUnits(), seq);
     }
 
     /**
@@ -456,17 +444,11 @@ public final class ComfortEngine {
 
     public void onScreenOff() {
         mobisAwake = false;
-        welcomeTracker.onScreenOff();
-        welcomeAttempts = 0;
-        outOfParkWelcomeChecks = 0;
         wakeWorker();
     }
 
     public void onScreenOn() {
         mobisAwake = true;
-        welcomeTracker.onScreenOn(SystemClock.elapsedRealtime());
-        welcomeAttempts = 0;
-        outOfParkWelcomeChecks = 0;
         wakeWorker();
     }
 
@@ -477,9 +459,6 @@ public final class ComfortEngine {
         temperatureWatchdog.reset();
         initialRecovery.reset();
         boardingTracker.reset();
-        welcomeTracker.onScreenOff();
-        welcomeAttempts = 0;
-        outOfParkWelcomeChecks = 0;
         tempTimeoutRetries = 0;
         showingAccStandbyNote = false;
         wakeWorker();
@@ -507,11 +486,6 @@ public final class ComfortEngine {
 
     public void triggerClimateNow() {
         forceClimateRun = true;
-        wakeWorker();
-    }
-
-    public void triggerWelcomeNow() {
-        forceWelcomeRun = true;
         wakeWorker();
     }
 
@@ -618,13 +592,11 @@ public final class ComfortEngine {
 
     private void loop() {
         Log.i(TAG, "[hmgapi-comfort] background coordinator started");
-        boolean firstColdTick = true;
         while (running) {
             try {
                 // Dormant standby: zero @hmgapi IPC and zero OEM Binder queries while screen is off / silent wake
                 boolean darkStandby = !uiForeground
                         && !forceClimateRun
-                        && !forceWelcomeRun
                         && !"1".equals(lastReadings.get("hv.ready"))
                         && (OPENLINK_BT_FILE.isFile()
                                 || (!mobisAwake && !isDisplayOn()
@@ -637,7 +609,6 @@ public final class ComfortEngine {
                 // Honor the cold-boot AA/CarPlay connection runway unless the Comfort UI is open
                 if (!uiForeground
                         && !forceClimateRun
-                        && !forceWelcomeRun
                         && SystemClock.elapsedRealtime() < COLD_BOOT_UPTIME_GUARD_MS
                         && !ComfortPolicy.isProjectionTcpConnected()) {
                     waitQuietly(2000L);
@@ -646,14 +617,12 @@ public final class ComfortEngine {
 
                 long now = SystemClock.elapsedRealtime();
                 long sleepGap = now - SystemClock.uptimeMillis();
-                long wakeSeq = WelcomeDaemon.readWakeSeq();
+                long wakeSeq = CabinDaemon.readWakeSeq();
                 if ((lastEngineSleepGap != Long.MIN_VALUE && sleepGap - lastEngineSleepGap >= 3000L)
                         || (lastEngineWakeSeq != Long.MIN_VALUE && wakeSeq > lastEngineWakeSeq)) {
                     mobisAwake = isDisplayOn();
                     occupancyClient.notifyWake();
                     boardingTracker.reset();
-                    welcomeAttempts = 0;
-                    outOfParkWelcomeChecks = 0;
                     tempTimeoutRetries = 0;
                     showingAccStandbyNote = false;
                 }
@@ -662,23 +631,12 @@ public final class ComfortEngine {
 
                 driveTracker.onSuspendCheck(sleepGap);
                 driveTracker.onWakeSeqCheck(wakeSeq);
-                welcomeTracker.onSuspendCheck(sleepGap, now);
-                welcomeTracker.onWakeSeqCheck(wakeSeq, now);
 
                 if (refreshFromPublicStateFile()) {
                     connected = false;
                     notifyListeners();
                     waitQuietly(5000L);
                     continue;
-                }
-
-                if (firstColdTick) {
-                    firstColdTick = false;
-                    if (!forceWelcomeRun && occupancyClient.pingDaemon()) {
-                        // WelcomeDaemon already owns cold-boot dismissal; skip duplicate @hmgapi command
-                        welcomeTracker.markDone();
-                        lastWelcomeStatus = stamp("Dismissed on start (fast-path)");
-                    }
                 }
 
                 if (seatCaps.frontVent == -1 || seatCaps.rearLeftHeat == -1 || seatCaps.rearRightHeat == -1
@@ -736,15 +694,6 @@ public final class ComfortEngine {
                     }
                 }
 
-                // 1. Startup safety notice fallback dismissal (give WelcomeDaemon 600 ms head start on wake)
-                int effectiveWelcomeDelay = Math.max(config.welcomeDelayMs, 600);
-                if (forceWelcomeRun || (config.welcomeDismiss
-                        && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), effectiveWelcomeDelay))) {
-                    boolean manual = forceWelcomeRun;
-                    forceWelcomeRun = false;
-                    handleWelcome(api, manual);
-                }
-
                 OccupantSignalProbe.CabinState cabin;
                 try {
                     cabin = readMergedTelemetry(api);
@@ -760,9 +709,6 @@ public final class ComfortEngine {
                         // Display sleep alone is not an ignition cycle on a gasoline vehicle.
                         driveTracker.onPowerOff();
                         boardingTracker.reset();
-                        welcomeTracker.onScreenOff();
-                        welcomeAttempts = 0;
-                        outOfParkWelcomeChecks = 0;
                         tempTimeoutRetries = 0;
                         showingAccStandbyNote = false;
                     }
@@ -776,16 +722,13 @@ public final class ComfortEngine {
                             tempTimeoutRetries = 0;
                             showingAccStandbyNote = false;
                         }
-                        welcomeTracker.onScreenOn(SystemClock.elapsedRealtime());
-                        welcomeAttempts = 0;
-                        outOfParkWelcomeChecks = 0;
                     }
                     lastEngineMobisSleeping = 0;
                 }
 
                 OccupantSignalProbe.PassengerPresence presence = cabin.passenger;
 
-                // 2. Cold/Warm auto-climate on EV Ready or plugged-in/Utility cabin session (or manual test button)
+                // Cold/Warm auto-climate on EV Ready or plugged-in/Utility cabin session (or manual test button)
                 boolean manualClimate = forceClimateRun;
                 forceClimateRun = false;
                 boolean interactive = isScreenInteractive(cabin);
@@ -830,11 +773,8 @@ public final class ComfortEngine {
                 }
 
                 notifyListeners();
-                long pollSleepMs = (config.welcomeDismiss && welcomeTracker.isPending())
-                        ? 400L
-                        : ((uiForeground || showingAccStandbyNote)
-                                ? 1200L
-                                : (driveTracker.isCompleted() ? 3500L : 2500L));
+                long pollSleepMs = (uiForeground || showingAccStandbyNote)
+                        ? 1200L : (driveTracker.isCompleted() ? 3500L : 2500L);
                 waitQuietly(pollSleepMs);
             } catch (Throwable t) {
                 Log.w(TAG, "[hmgapi-comfort] loop error: " + t);
@@ -845,84 +785,9 @@ public final class ComfortEngine {
         Log.i(TAG, "[hmgapi-comfort] background coordinator stopped");
     }
 
-    private void handleWelcome(HmgApi api, boolean manual) {
-        try {
-            String res = api.command("startup_notice", "dismiss");
-            welcomeTracker.markDone();
-            welcomeAttempts = 0;
-            outOfParkWelcomeChecks = 0;
-            lastWelcomeStatus = stamp("Dismissed (" + res + ")");
-            Log.i(TAG, "[hmgapi-comfort] startup_notice dismiss -> " + res);
-        } catch (HmgApi.HmgApiException e) {
-            String msg = e.getMessage() == null ? "" : e.getMessage();
-            if (msg.contains("once per start")) {
-                welcomeTracker.markDone();
-                welcomeAttempts = 0;
-                outOfParkWelcomeChecks = 0;
-                lastWelcomeStatus = stamp("Dismissed on start (fast-path)");
-                Log.i(TAG, "[hmgapi-comfort] startup_notice -> already dismissed by WelcomeDaemon");
-            } else if ((msg.contains("isn't in P") || msg.contains("not in P")) && !manual) {
-                Map<String, String> pCheck = lastReadings;
-                try {
-                    pCheck = api.vehicle("gear.park", "hv.ready");
-                } catch (Throwable ignored) {}
-                if (ComfortPolicy.isConfirmedOutOfPark(pCheck)) {
-                    outOfParkWelcomeChecks++;
-                    if (outOfParkWelcomeChecks >= 3) {
-                        welcomeTracker.markDone();
-                        welcomeAttempts = 0;
-                        outOfParkWelcomeChecks = 0;
-                        lastWelcomeStatus = stamp("Skipped (shifted out of Park)");
-                        Log.i(TAG, "[hmgapi-comfort] startup_notice -> " + msg);
-                        return;
-                    }
-                } else {
-                    outOfParkWelcomeChecks = 0;
-                }
-                welcomeAttempts++;
-                if (welcomeAttempts >= 40) {
-                    welcomeTracker.markDone();
-                    welcomeAttempts = 0;
-                    outOfParkWelcomeChecks = 0;
-                    lastWelcomeStatus = stamp("Gave up waiting for Park: " + msg);
-                } else {
-                    lastWelcomeStatus = stamp("Waiting for Park signal (" + welcomeAttempts + ")...");
-                }
-            } else if (msg.contains("hasn't allowed") || msg.contains("didn't allow")) {
-                welcomeTracker.markDone();
-                welcomeAttempts = 0;
-                outOfParkWelcomeChecks = 0;
-                lastWelcomeStatus = stamp(msg);
-                Log.i(TAG, "[hmgapi-comfort] startup_notice -> " + msg);
-            } else {
-                welcomeAttempts++;
-                if (welcomeAttempts >= 40) {
-                    welcomeTracker.markDone();
-                    welcomeAttempts = 0;
-                    outOfParkWelcomeChecks = 0;
-                    lastWelcomeStatus = stamp("Gave up: " + msg);
-                } else {
-                    lastWelcomeStatus = stamp("Retrying (" + welcomeAttempts + "): " + msg);
-                }
-            }
-        } catch (IOException e) {
-            welcomeAttempts++;
-            if (welcomeAttempts >= 20) {
-                welcomeTracker.markDone();
-                welcomeAttempts = 0;
-                outOfParkWelcomeChecks = 0;
-            }
-            lastWelcomeStatus = stamp("Error: " + e.getMessage());
-        }
-    }
-
     private void runClimateSequence(HmgApi api, boolean manual) throws IOException {
         final long sessionToken = driveTracker.generation();
         if (!manual) {
-            if (config.welcomeDismiss
-                    && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), config.welcomeDelayMs)) {
-                handleWelcome(api, false);
-            }
             sleepQuietly(1500);   // let BCM/USM/VR settle after EV Ready / cabin power transition
         }
         // Wait up to 60 s for valid post-wake outside temperature (°C or °F) and BCM seat climate readiness
@@ -938,10 +803,6 @@ public final class ComfortEngine {
                 && !ComfortPolicy.isBcmSeatClimateReady(lastReadings);
         long deadline = SystemClock.elapsedRealtime() + (initialAccManual ? 5000L : 60000L);
         while (running && driveTracker.isCurrent(sessionToken) && SystemClock.elapsedRealtime() < deadline) {
-            if (config.welcomeDismiss
-                    && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), config.welcomeDelayMs)) {
-                handleWelcome(api, false);
-            }
             try {
                 cabin = readMergedTelemetry(api);
                 v = lastReadings;
@@ -1178,10 +1039,6 @@ public final class ComfortEngine {
         for (int attempt = 0; attempt < (singleRound ? 1 : 6) && !pending.isEmpty() && running; ) {
             if (!driveTracker.isCurrent(sessionToken)
                     || (singleRound && !initialRecovery.current(recoveryToken))) return false;
-            if (config.welcomeDismiss
-                    && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), config.welcomeDelayMs)) {
-                handleWelcome(api, false);
-            }
             // Re-read before each round, not only after sending. Never resend against a stale
             // previous round when telemetry failed or another controller has changed the mode.
             OccupantSignalProbe.CabinState preflight;
@@ -1309,8 +1166,6 @@ public final class ComfortEngine {
     public static ComfortConfig parseConfig(JSONObject j) {
         ComfortConfig d = ComfortConfig.defaults();
         if (j == null) return d;
-        boolean welcomeDismiss = j.optBoolean("welcome_dismiss", d.welcomeDismiss);
-        int welcomeDelayMs = j.optInt("welcome_delay_ms", d.welcomeDelayMs);
         boolean climateEnabled = j.optBoolean("climate_enabled", d.climateEnabled);
         int heatHighF = j.optInt("heat_high_f", d.heatHighF);
         int heatMedF = j.optInt("heat_med_f", d.heatMedF);
@@ -1330,7 +1185,7 @@ public final class ComfortEngine {
         int watchdogMinutes = j.optInt("watchdog_minutes", d.watchdogMinutes);
         if (j.has("heat_high_c")) {
             return new ComfortConfig(
-                    welcomeDismiss, welcomeDelayMs,
+
                     climateEnabled, heatHighF, heatMedF, heatLowF,
                     wheelEnabled, wheelF,
                     passengerPolicy, passengerAutoDetect,
@@ -1347,7 +1202,7 @@ public final class ComfortEngine {
                     .withWatchdog(watchdogEnabled, watchdogMinutes);
         }
         return new ComfortConfig(
-                welcomeDismiss, welcomeDelayMs,
+
                 climateEnabled, heatHighF, heatMedF, heatLowF,
                 wheelEnabled, wheelF,
                 passengerPolicy, passengerAutoDetect,
@@ -1358,8 +1213,6 @@ public final class ComfortEngine {
 
     public static JSONObject toJson(ComfortConfig c) throws JSONException {
         JSONObject j = new JSONObject();
-        j.put("welcome_dismiss", c.welcomeDismiss);
-        j.put("welcome_delay_ms", c.welcomeDelayMs);
         j.put("climate_enabled", c.climateEnabled);
         j.put("heat_high_f", c.heatHighF);
         j.put("heat_med_f", c.heatMedF);

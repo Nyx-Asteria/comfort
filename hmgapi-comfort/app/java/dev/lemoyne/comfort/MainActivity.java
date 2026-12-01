@@ -25,9 +25,9 @@ import hmgapi.client.HmgApi;
 import java.util.Map;
 
 /**
- * Material Design 3 widescreen automotive interface for Comfort & Startup (1920x720 Gen5W):
+ * Material Design 3 widescreen automotive interface for Comfort (1920x720 Gen5W):
  * - Left M3 Navigation & Live Telemetry Rail (brand + author credit, ambient temp, HMG-API connection pill, powertrain status, 3 destinations)
- * - Right contextual pane (Overview & Startup, Climate & Seats, Temperature Thresholds)
+ * - Right contextual pane (Overview, Climate & Seats, Temperature Thresholds)
  * - Automatic Day/Night M3 tonal palette via UiModeManager
  */
 public final class MainActivity extends Activity implements ComfortEngine.Listener {
@@ -74,20 +74,15 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
     private final View[] pages = new View[3];
     private TextView lblClimateSummaryChip;
 
-    // Overview & Startup controls
+    // Overview controls
     private TextView lblCabinCardSub;
     private LinearLayout rearSeatsRow;
     private ComfortWidgets.SeatTileView tileDriver;
     private ComfortWidgets.SeatTileView tilePassenger;
     private ComfortWidgets.SeatTileView tileRearLeft;
     private ComfortWidgets.SeatTileView tileRearRight;
-    private TextView lblWelcomeStatus;
-    private TextView lblWelcomeTime;
     private TextView lblClimateStatus;
     private TextView lblClimateTime;
-    private ComfortWidgets.M3Switch swWelcome;
-    private LinearLayout welcomeDelayRow;
-    private TextView lblWelcomeDelay;
 
     // Climate & Seats controls
     private ComfortWidgets.M3Switch swClimate;
@@ -306,7 +301,7 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         navColLp.topMargin = d(12);
 
-        navCol.addView(buildNavItem(TAB_OVERVIEW, ComfortIcons.SHIELD_CHECK, "Overview & Startup"));
+        navCol.addView(buildNavItem(TAB_OVERVIEW, ComfortIcons.SHIELD_CHECK, "Overview"));
         navCol.addView(buildNavItem(TAB_CLIMATE, ComfortIcons.SEAT_WAVE, "Climate & Seats"));
         navCol.addView(buildNavItem(TAB_THRESHOLDS, ComfortIcons.THERMOMETER, "Thresholds"));
         rail.addView(navCol, navColLp);
@@ -375,8 +370,8 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
 
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-        pageTitle = label("Overview & Startup", 20f, ON_SURFACE, true);
-        pageSubtitle = label("Live cabin status and automatic startup safety notice", 12.5f, ON_SURFACE_VAR, false);
+        pageTitle = label("Overview", 20f, ON_SURFACE, true);
+        pageSubtitle = label("Live cabin status and automatic climate", 12.5f, ON_SURFACE_VAR, false);
         titles.addView(pageTitle);
         titles.addView(pageSubtitle);
         bar.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -428,8 +423,8 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         if (pageTitle == null || pageSubtitle == null) return;
         boolean ventOk = latestCaps.isFrontVentSupported();
         if (activeTab == TAB_OVERVIEW) {
-            pageTitle.setText("Overview & Startup");
-            pageSubtitle.setText("Live cabin seat telemetry, recent actions, and startup safety screen dismissal");
+            pageTitle.setText("Overview");
+            pageSubtitle.setText("Live cabin seat telemetry and recent climate actions");
         } else if (activeTab == TAB_CLIMATE) {
             pageTitle.setText("Climate & Seats");
             pageSubtitle.setText(ventOk
@@ -444,7 +439,7 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         }
     }
 
-    // ---- Page 0: Overview & Startup ----
+    // ---- Page 0: Overview ----
 
     private View buildOverviewPage() {
         LinearLayout col = new LinearLayout(this);
@@ -485,15 +480,7 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
 
         LinearLayout activityCard = m3Card();
         activityCard.addView(cardHeader(ComfortIcons.AUTO_CLIMATE, SECONDARY_CONT, ON_SECONDARY_CONT,
-                "System Activity", "Latest startup & climate coordinator events"));
-
-        lblWelcomeStatus = label("Armed for startup", 13.5f, ON_SURFACE, false);
-        lblWelcomeStatus.setMaxLines(2);
-        lblWelcomeStatus.setEllipsize(TextUtils.TruncateAt.END);
-        lblWelcomeTime = statusChip("--:--", SURFACE_HIGH, ON_SURFACE_VAR);
-        activityCard.addView(activityItem("Startup Notice", lblWelcomeStatus, lblWelcomeTime, 10));
-
-        activityCard.addView(hairline(8));
+                "System Activity", "Latest climate coordinator events"));
 
         lblClimateStatus = label("Waiting for vehicle start", 13.5f, ON_SURFACE, false);
         lblClimateStatus.setMaxLines(2);
@@ -505,54 +492,6 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         topRow.addView(activityCard, colWeight(6, 0));
         col.addView(topRow);
 
-        // Bottom card: Startup Safety Notice Settings
-        LinearLayout startupCard = m3Card();
-        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        scLp.topMargin = d(12);
-
-        swWelcome = new ComfortWidgets.M3Switch(this, current.welcomeDismiss, new ComfortWidgets.ToggleListener() {
-            @Override
-            public void onToggle(boolean checked) {
-                save(current.withWelcomeDismiss(checked));
-            }
-        });
-        startupCard.addView(switchRow(
-                ComfortIcons.SHIELD_CHECK, PRIMARY_CONT, ON_PRIMARY_CONT,
-                "Auto-dismiss startup safety notice",
-                "Confirms the Park safety screen on cold boot and QuickBoot wake (requires HMG-API startup notice permission)",
-                swWelcome));
-
-        startupCard.addView(hairline(10));
-
-        welcomeDelayRow = new LinearLayout(this);
-        welcomeDelayRow.setOrientation(LinearLayout.HORIZONTAL);
-        welcomeDelayRow.setGravity(Gravity.CENTER_VERTICAL);
-        welcomeDelayRow.addView(ComfortWidgets.iconBadge(
-                this, ComfortIcons.TIMER, SURFACE_HIGH, ON_SURFACE_VAR, 36, 19));
-
-        LinearLayout delayText = new LinearLayout(this);
-        delayText.setOrientation(LinearLayout.VERTICAL);
-        delayText.setPadding(d(12), 0, d(12), 0);
-        delayText.addView(label("Wake dismiss delay", 15f, ON_SURFACE, true));
-        delayText.addView(label("Wait after screen wake before sending dismiss (0 ms = instant fast-path)", 12.5f, ON_SURFACE_VAR, false));
-        welcomeDelayRow.addView(delayText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        lblWelcomeDelay = new TextView(this);
-        welcomeDelayRow.addView(inlineStepper(lblWelcomeDelay, 92, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                adjustDelay(-200);
-            }
-        }, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                adjustDelay(200);
-            }
-        }));
-        startupCard.addView(welcomeDelayRow);
-
-        col.addView(startupCard, scLp);
         return col;
     }
 
@@ -883,11 +822,6 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
 
     // ---- Mutations & Live Rendering ----
 
-    private void adjustDelay(int deltaMs) {
-        int nextDelay = ComfortConfig.clamp(current.welcomeDelayMs + deltaMs, 0, 10000);
-        save(current.withWelcomeDelayMs(nextDelay));
-    }
-
     private void adjustThreshold(int which, int delta) {
         save(current.withAdjustedThreshold(which, delta, latestMetric));
     }
@@ -906,7 +840,7 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         boolean rrOk = latestCaps.isRearRightHeatSupported();
         boolean anyRearOk = rlOk || rrOk;
 
-        // Overview & Startup tab
+        // Overview tab
         if (lblCabinCardSub != null) {
             lblCabinCardSub.setText(ventOk
                     ? "Live seat heat & ventilation levels"
@@ -1061,7 +995,6 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         }
 
         // Activity timestamps & readable messages
-        bindActivity(s.lastWelcomeStatus, lblWelcomeTime, lblWelcomeStatus);
         bindActivity(s.lastClimateStatus, lblClimateTime, lblClimateStatus);
 
         updateControls(current);
@@ -1091,9 +1024,6 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
     }
 
     private void updateControls(ComfortConfig c) {
-        swWelcome.setChecked(c.welcomeDismiss, false);
-        welcomeDelayRow.setAlpha(c.welcomeDismiss ? 1f : 0.45f);
-        lblWelcomeDelay.setText(c.welcomeDelayMs == 0 ? "Instant" : (c.welcomeDelayMs + " ms"));
 
         swClimate.setChecked(c.climateEnabled, false);
         swWheel.setChecked(c.wheelEnabled, false);

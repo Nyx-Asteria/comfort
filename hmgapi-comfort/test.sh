@@ -17,7 +17,7 @@ DEX_STRINGS=$(unzip -p "$B/app/Comfort.apk" classes.dex | strings)
 has "apk contains ComfortService" "Ldev/lemoyne/comfort/ComfortService;" "$DEX_STRINGS"
 has "apk contains ComfortEngine" "Ldev/lemoyne/comfort/ComfortEngine;" "$DEX_STRINGS"
 has "apk contains ComfortPolicy" "Ldev/lemoyne/comfort/ComfortPolicy;" "$DEX_STRINGS"
-has "apk contains WelcomeDaemon" "Ldev/lemoyne/comfort/WelcomeDaemon;" "$DEX_STRINGS"
+has "apk contains CabinDaemon" "Ldev/lemoyne/comfort/CabinDaemon;" "$DEX_STRINGS"
 has "apk contains MainActivity" "Ldev/lemoyne/comfort/MainActivity;" "$DEX_STRINGS"
 has "apk contains ComfortTheme" "Ldev/lemoyne/comfort/ComfortTheme;" "$DEX_STRINGS"
 has "apk contains ComfortIcons" "Ldev/lemoyne/comfort/ComfortIcons;" "$DEX_STRINGS"
@@ -44,7 +44,7 @@ cp -r "$M/icons" "$R/data/hmgapi/mods/hmgapi-comfort/"
 eng plan
 check "engine plan succeeds" 0 "$rc"
 has "plan lists Comfort.apk" "dev.lemoyne.comfort (app/Comfort.apk)" "$out"
-has "plan lists fast-path welcome daemon as system at android" "service  hmgapi-comfort/welcome as system, at android, restarted if it stops" "$out"
+has "plan lists cabin telemetry daemon as system at android" "service  hmgapi-comfort/cabin as system, at android, restarted if it stops" "$out"
 check "plan omits removed starter shell service" no "$(echo "$out" | grep -q 'hmgapi-comfort/starter' && echo yes || echo no)"
 check "plan has zero problems" no "$(echo "$out" | grep -q '^problem ' && echo yes || echo no)"
 
@@ -53,11 +53,15 @@ check "engine apply succeeds" 0 "$rc"
 has "mod published as on" "1 of 1 mods on" "$out"
 has "mod in public state.json" '"hmgapi-comfort"' "$(cat "$R/data/hmgapi/public/state.json")"
 check "no ComfortProbe USB folder registered in usb.txt" no "$(grep -q 'ComfortProbe' "$R/data/hmgapi/state/usb.txt" 2>/dev/null && echo yes || echo no)"
-has "welcome daemon registered in services.txt at android" "hmgapi-comfort welcome system android yes jar app/Comfort.apk dev.lemoyne.comfort.WelcomeDaemon" "$(cat "$R/data/hmgapi/state/services.txt")"
+has "cabin daemon registered in services.txt at android" "hmgapi-comfort cabin system android yes jar app/Comfort.apk dev.lemoyne.comfort.CabinDaemon" "$(cat "$R/data/hmgapi/state/services.txt")"
 check "no starter script registered in services.txt" no "$(grep -q 'hmgapi-comfort starter' "$R/data/hmgapi/state/services.txt" 2>/dev/null && echo yes || echo no)"
-for cmd in startup_notice seat_heat seat_vent wheel_heat; do
+for cmd in seat_heat seat_vent wheel_heat; do
     has "$cmd in commands.txt" "hmgapi-comfort $cmd" "$(cat "$R/data/hmgapi/state/commands.txt")"
 done
+check "startup notice permission removed" no "$(grep -q 'hmgapi-comfort startup_notice' "$R/data/hmgapi/state/commands.txt" && echo yes || echo no)"
+check "old startup daemon removed" no "$(echo "$DEX_STRINGS" | grep -q 'Ldev/lemoyne/comfort/WelcomeDaemon;' && echo yes || echo no)"
+check "old startup tracker removed" no "$(echo "$DEX_STRINGS" | grep -q 'ComfortPolicy\$WelcomeTracker' && echo yes || echo no)"
+check "startup settings absent from schema" no "$(grep -Eq 'welcome_dismiss|welcome_delay_ms' "$M/settings.json" && echo yes || echo no)"
 for sig in hv.ready gear.park charging outside_temp_f outside_temp wheel_heat seat_state.driver; do
     has "$sig in vehicle.txt" "hmgapi-comfort $sig" "$(cat "$R/data/hmgapi/state/vehicle.txt")"
 done

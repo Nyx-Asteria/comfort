@@ -9,8 +9,6 @@ public final class ComfortConfig {
     public static final String POLICY_MATCH = "match";
     public static final String POLICY_LOWER = "lower";
 
-    public final boolean welcomeDismiss;
-    public final int welcomeDelayMs;
     public final boolean climateEnabled;
     public final int heatHighF;
     public final int heatMedF;
@@ -37,8 +35,6 @@ public final class ComfortConfig {
     public final int watchdogMinutes;
 
     public ComfortConfig(
-            boolean welcomeDismiss,
-            int welcomeDelayMs,
             boolean climateEnabled,
             int heatHighF,
             int heatMedF,
@@ -53,14 +49,12 @@ public final class ComfortConfig {
             int ventMedF,
             int ventHighF,
             boolean toastOnApply) {
-        this(welcomeDismiss, welcomeDelayMs, climateEnabled, heatHighF, heatMedF, heatLowF,
+        this(climateEnabled, heatHighF, heatMedF, heatLowF,
                 wheelEnabled, wheelF, passengerPolicy, true, rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply);
     }
 
     public ComfortConfig(
-            boolean welcomeDismiss,
-            int welcomeDelayMs,
             boolean climateEnabled,
             int heatHighF,
             int heatMedF,
@@ -76,7 +70,7 @@ public final class ComfortConfig {
             int ventMedF,
             int ventHighF,
             boolean toastOnApply) {
-        this(welcomeDismiss, welcomeDelayMs, climateEnabled,
+        this(climateEnabled,
                 heatHighF, heatMedF, heatLowF,
                 wheelEnabled, wheelF,
                 passengerPolicy, passengerAutoDetect,
@@ -93,8 +87,6 @@ public final class ComfortConfig {
     }
 
     public ComfortConfig(
-            boolean welcomeDismiss,
-            int welcomeDelayMs,
             boolean climateEnabled,
             int heatHighF,
             int heatMedF,
@@ -117,13 +109,13 @@ public final class ComfortConfig {
             int ventLowC,
             int ventMedC,
             int ventHighC) {
-        this(welcomeDismiss, welcomeDelayMs, climateEnabled, heatHighF, heatMedF, heatLowF,
+        this(climateEnabled, heatHighF, heatMedF, heatLowF,
                 wheelEnabled, wheelF, passengerPolicy, passengerAutoDetect, rearLeftPolicy,
                 rearRightPolicy, ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply,
                 heatHighC, heatMedC, heatLowC, wheelC, ventLowC, ventMedC, ventHighC, false, 5);
     }
 
-    private ComfortConfig(boolean welcomeDismiss, int welcomeDelayMs, boolean climateEnabled,
+    private ComfortConfig(boolean climateEnabled,
             int heatHighF, int heatMedF, int heatLowF, boolean wheelEnabled, int wheelF,
             String passengerPolicy, boolean passengerAutoDetect, String rearLeftPolicy,
             String rearRightPolicy, boolean ventEnabled, int ventLowF, int ventMedF, int ventHighF,
@@ -131,8 +123,6 @@ public final class ComfortConfig {
             int ventLowC, int ventMedC, int ventHighC, boolean watchdogEnabled, int watchdogMinutes) {
         this.watchdogEnabled = watchdogEnabled;
         this.watchdogMinutes = clamp(watchdogMinutes, 1, 10);
-        this.welcomeDismiss = welcomeDismiss;
-        this.welcomeDelayMs = clamp(welcomeDelayMs, 0, 10000);
         this.climateEnabled = climateEnabled;
         int hh = clamp(heatHighF, -30, 80);
         int hm = Math.max(hh, clamp(heatMedF, -30, 85));
@@ -172,7 +162,6 @@ public final class ComfortConfig {
 
     public static ComfortConfig defaults() {
         return new ComfortConfig(
-                true, 800,
                 true, 25, 38, 50,
                 true, 45,
                 POLICY_OFF, true, POLICY_OFF, POLICY_OFF,
@@ -189,7 +178,7 @@ public final class ComfortConfig {
     }
 
     public ComfortConfig withWatchdog(boolean enabled, int minutes) {
-        return new ComfortConfig(welcomeDismiss, welcomeDelayMs, climateEnabled,
+        return new ComfortConfig(climateEnabled,
                 heatHighF, heatMedF, heatLowF, wheelEnabled, wheelF,
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply,
@@ -197,60 +186,49 @@ public final class ComfortConfig {
                 enabled, minutes);
     }
 
-    public ComfortConfig withWelcomeDismiss(boolean v) {
-        return copyWith(v, welcomeDelayMs, climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
-                passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy);
-    }
-
-    public ComfortConfig withWelcomeDelayMs(int ms) {
-        return copyWith(welcomeDismiss, ms, climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
-                passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy);
-    }
-
     public ComfortConfig withClimateEnabled(boolean v) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, v, wheelEnabled, ventEnabled, toastOnApply,
+        return copyWith(v, wheelEnabled, ventEnabled, toastOnApply,
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy);
     }
 
     public ComfortConfig withWheelEnabled(boolean v) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, climateEnabled, v, ventEnabled, toastOnApply,
+        return copyWith(climateEnabled, v, ventEnabled, toastOnApply,
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy);
     }
 
     public ComfortConfig withVentEnabled(boolean v) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, climateEnabled, wheelEnabled, v, toastOnApply,
+        return copyWith(climateEnabled, wheelEnabled, v, toastOnApply,
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy);
     }
 
     public ComfortConfig withToastOnApply(boolean v) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, climateEnabled, wheelEnabled, ventEnabled, v,
+        return copyWith(climateEnabled, wheelEnabled, ventEnabled, v,
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy);
     }
 
     public ComfortConfig withPassengerPolicy(String p) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
+        return copyWith(climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
                 p, passengerAutoDetect, rearLeftPolicy, rearRightPolicy);
     }
 
     public ComfortConfig withPassengerAutoDetect(boolean v) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
+        return copyWith(climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
                 passengerPolicy, v, rearLeftPolicy, rearRightPolicy);
     }
 
     public ComfortConfig withRearLeftPolicy(String p) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
+        return copyWith(climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
                 passengerPolicy, passengerAutoDetect, p, rearRightPolicy);
     }
 
     public ComfortConfig withRearRightPolicy(String p) {
-        return copyWith(welcomeDismiss, welcomeDelayMs, climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
+        return copyWith(climateEnabled, wheelEnabled, ventEnabled, toastOnApply,
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, p);
     }
 
     public ComfortConfig withDefaultThresholds() {
         ComfortConfig d = defaults();
         return new ComfortConfig(
-                welcomeDismiss, welcomeDelayMs,
                 climateEnabled, d.heatHighF, d.heatMedF, d.heatLowF,
                 wheelEnabled, d.wheelF,
                 passengerPolicy, passengerAutoDetect,
@@ -262,8 +240,6 @@ public final class ComfortConfig {
     }
 
     private ComfortConfig copyWith(
-            boolean nextWelcomeDismiss,
-            int nextWelcomeDelayMs,
             boolean nextClimateEnabled,
             boolean nextWheelEnabled,
             boolean nextVentEnabled,
@@ -273,7 +249,6 @@ public final class ComfortConfig {
             String nextRearLeftPolicy,
             String nextRearRightPolicy) {
         return new ComfortConfig(
-                nextWelcomeDismiss, nextWelcomeDelayMs,
                 nextClimateEnabled, heatHighF, heatMedF, heatLowF,
                 nextWheelEnabled, wheelF,
                 nextPassengerPolicy, nextPassengerAutoDetect,
@@ -338,7 +313,6 @@ public final class ComfortConfig {
                 if (hhC > hmC) hhC = hmC;
             }
             return new ComfortConfig(
-                    welcomeDismiss, welcomeDelayMs,
                     climateEnabled, cToF(hhC), cToF(hmC), cToF(hlC),
                     wheelEnabled, cToF(wC),
                     passengerPolicy, passengerAutoDetect,
@@ -396,7 +370,6 @@ public final class ComfortConfig {
             if (hh > hm) hh = hm;
         }
         return new ComfortConfig(
-                welcomeDismiss, welcomeDelayMs,
                 climateEnabled, hh, hm, hl,
                 wheelEnabled, wf,
                 passengerPolicy, passengerAutoDetect,

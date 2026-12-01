@@ -14,17 +14,17 @@ import java.io.FileInputStream;
 import java.lang.reflect.Method;
 
 /**
- * Low-overhead startup & QuickBoot STR resume daemon run under app_process
+ * Low-overhead cabin telemetry & QuickBoot STR resume daemon run under app_process
  * (user=system, start=android) by hmgapid.
  *
  *  - Launches once sys.boot_completed=1 so zero Dalvik startup work runs during early zygote boot.
- *  - Suppresses startup_notice dismissal and service wakeups during silent parked wakes
+ *  - Suppresses service wakeups during silent parked wakes
  *    (Bluelink polls, charge checks, door unlock, or Mobis BlackScreen / AV-PowerOff).
  *  - Defers starting ComfortService by 12 s on cold boot (or until Wireless AA / CarPlay TCP
  *    projection is already established) so the projection connect window stays contention-free.
  *  - Starts ComfortService directly via ActivityManagerNative Binder IPC (0 am shell forks).
  */
-public final class WelcomeDaemon {
+public final class CabinDaemon {
     private static final String TAG = "HmgComfort";
     private static final String MOD_ID = "hmgapi-comfort";
     private static final File STATE_FILE = new File("/data/hmgapi/public/state.json");
@@ -39,15 +39,13 @@ public final class WelcomeDaemon {
     private static volatile OccupantSignalProbe activeProbe;
     private static volatile OccupantSignalProbe.LoopbackServer activeServer;
     private static volatile boolean modDisabled = false;
-    private static boolean welcomeDismiss = true;
-    private static int welcomeDelayMs = 0;
     private static long lastStateMtime = -1L;
 
-    private WelcomeDaemon() {}
+    private CabinDaemon() {}
 
     public static void main(String[] args) {
         initSystemProperties();
-        log("welcome fast-path daemon started");
+        log("cabin telemetry daemon started");
 
         while (!"1".equals(getProp("sys.boot_completed"))) {
             sleepQuietly(50);
@@ -55,16 +53,10 @@ public final class WelcomeDaemon {
 
         long bootReadyAtMs = SystemClock.elapsedRealtime();
         startProbeServer();
-        refreshSettings(true);
+        refreshEnabledState(true);
 
         long lastSleepGap = currentSleepGap();
         long lastWakeSeq = readWakeSeq();
-
-        if (!modDisabled && !isSilentWakeNow() && welcomeDismiss) {
-            dismissWithRetry("cold-boot", true);
-            lastSleepGap = currentSleepGap();
-            lastWakeSeq = readWakeSeq();
-        }
 
         OccupantSignalProbe p0 = activeProbe;
         int lastMobisSleeping = p0 == null ? -1 : p0.readMobisSleepingFast();
@@ -78,7 +70,7 @@ public final class WelcomeDaemon {
         // Resident QuickBoot STR, wake.sh, Mobis BlackScreen/AV-Off, and ComfortService supervisor
         while (true) {
             sleepQuietly(wasSilent ? 1500L : 200L);
-            refreshSettings(false);
+            refreshEnabledState(false);
 
             long now = SystemClock.elapsedRealtime();
             long gap = currentSleepGap();
@@ -135,22 +127,6 @@ public final class WelcomeDaemon {
                     lastStartAttemptMs = now;
                     lastSupervisorMs = now;
                 }
-                if (welcomeDismiss) {
-                    String trigger = gapWoke ? "quickboot-gap"
-                            : (seqWoke ? "wake-hook" : (mobisWoke ? "mobis-wake" : "standby-wake"));
-                    dismissWithRetry(trigger, false);
-                    lastSleepGap = currentSleepGap();
-                    lastWakeSeq = readWakeSeq();
-                    if (p != null) {
-                        int msAfter = p.readMobisSleepingFast();
-                        int ignAfter = p.readIgnStatusFast();
-                        int pwrAfter = p.readPowerStatusFast();
-                        if (msAfter == 0 || msAfter == 1) lastMobisSleeping = msAfter;
-                        if (ignAfter == 0 || ignAfter == 1) lastIgnOn = ignAfter;
-                        wasSilent = ComfortPolicy.isSilentParkedStandby(
-                                OPENLINK_BT_FILE.isFile(), pwrAfter, msAfter, ignAfter);
-                    }
-                }
                 continue;
             }
 
@@ -198,66 +174,6 @@ public final class WelcomeDaemon {
         int ms = p == null ? -1 : p.readMobisSleepingFast();
         int ign = p == null ? -1 : p.readIgnStatusFast();
         return ComfortPolicy.isSilentParkedStandby(OPENLINK_BT_FILE.isFile(), pwr, ms, ign);
-    }
-
-    private static void dismissWithRetry(String trigger, boolean coldBoot) {
-        int delay = welcomeDelayMs;
-        if (coldBoot && delay < 1500) {
-            // Wait briefly after sys.boot_completed=1 so the OEM consent screen is subscribed.
-            delay = 1500;
-        }
-        if (delay > 0) {
-            sleepQuietly(delay);
-        }
-        int maxAttempts = coldBoot ? 50 : 36;
-        long retryMs = coldBoot ? 500L : 250L;
-        int confirmedOutOfPark = 0;
-
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            refreshSettings(false);
-            if (modDisabled) {
-                log("welcome fast-path (" + trigger + "): mod disabled");
-                return;
-            }
-            if (isSilentWakeNow()) {
-                log("welcome fast-path (" + trigger + "): skipped (silent standby)");
-                return;
-            }
-            try {
-                HmgApi api = HmgApi.connect().timeout(5000);
-                String res = api.command("startup_notice", "dismiss");
-                log("welcome fast-path (" + trigger + ", attempt " + attempt + ") -> " + res);
-                return;
-            } catch (HmgApi.HmgApiException e) {
-                String msg = e.getMessage() == null ? "" : e.getMessage();
-                if (msg.contains("once per start")
-                        || msg.contains("hasn't allowed")
-                        || msg.contains("didn't allow")
-                        || msg.contains("not allowed")) {
-                    log("welcome fast-path (" + trigger + "): " + msg);
-                    return;
-                }
-                if (msg.contains("isn't in P") || msg.contains("not in P")) {
-                    try {
-                        HmgApi checkApi = HmgApi.connect().timeout(4500);
-                        java.util.Map<String, String> v = checkApi.vehicle("gear.park", "hv.ready");
-                        if (ComfortPolicy.isConfirmedOutOfPark(v)) {
-                            confirmedOutOfPark++;
-                            if (confirmedOutOfPark >= 3) {
-                                log("welcome fast-path (" + trigger + "): " + msg);
-                                return;
-                            }
-                        } else {
-                            confirmedOutOfPark = 0;
-                        }
-                    } catch (Throwable ignored) {}
-                }
-                sleepQuietly(retryMs);
-            } catch (Throwable ignored) {
-                sleepQuietly(retryMs);
-            }
-        }
-        log("welcome fast-path (" + trigger + "): timed out waiting for vehicle hub / Park");
     }
 
     private static boolean startComfortServiceDirect(String action) {
@@ -336,7 +252,7 @@ public final class WelcomeDaemon {
         }
     }
 
-    private static void refreshSettings(boolean force) {
+    private static void refreshEnabledState(boolean force) {
         long mtime = STATE_FILE.isFile() ? STATE_FILE.lastModified() : 0L;
         if (!force && mtime == lastStateMtime) return;
         if (mtime > 0L) {
@@ -348,12 +264,6 @@ public final class WelcomeDaemon {
                     JSONObject mod = mods == null ? null : mods.optJSONObject(MOD_ID);
                     if (mod != null) {
                         modDisabled = !mod.optBoolean("enabled", true);
-                        JSONObject s = mod.optJSONObject("settings");
-                        if (s != null) {
-                            welcomeDismiss = s.optBoolean("welcome_dismiss", true);
-                            int d = s.optInt("welcome_delay_ms", 800);
-                            welcomeDelayMs = Math.max(0, Math.min(10000, d));
-                        }
                         lastStateMtime = mtime;
                         return;
                     }
@@ -368,13 +278,7 @@ public final class WelcomeDaemon {
                 return;
             }
             modDisabled = false;
-            JSONObject s = api.settings();
-            if (s != null) {
-                welcomeDismiss = s.optBoolean("welcome_dismiss", true);
-                int d = s.optInt("welcome_delay_ms", 800);
-                welcomeDelayMs = Math.max(0, Math.min(10000, d));
-                lastStateMtime = mtime;
-            }
+            lastStateMtime = mtime;
         } catch (Throwable ignored) {}
     }
 

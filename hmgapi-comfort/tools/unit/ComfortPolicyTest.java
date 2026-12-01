@@ -60,7 +60,7 @@ public final class ComfortPolicyTest {
 
         // 3. Follower seat policies (match vs 1 step lower) + 2-step rear fallback
         ComfortConfig fam = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
+                true, 25, 38, 50, true, 45,
                 ComfortConfig.POLICY_MATCH, false, ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH,
                 true, 75, 85, 95, false);
         ComfortPolicy.Plan pfam = ComfortPolicy.evaluateClimate(fam, 22.0f, state());
@@ -72,7 +72,7 @@ public final class ComfortPolicyTest {
 
         // 4. Summer seat ventilation (front seats only, rear never ventilated)
         ComfortConfig passLower = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
+                true, 25, 38, 50, true, 45,
                 ComfortConfig.POLICY_LOWER, false, ComfortConfig.POLICY_MATCH, ComfortConfig.POLICY_MATCH,
                 true, 75, 85, 95, false);
         ComfortPolicy.Plan p78 = ComfortPolicy.evaluateClimate(passLower, 78.0f, state());
@@ -141,22 +141,6 @@ public final class ComfortPolicyTest {
         check("two explicit OFF samples rearm despite stale seat values", true,
                 ice.shouldTrigger(iceDrive, true, 1));
 
-        // 7. WelcomeTracker across cold boot, SCREEN_OFF/SCREEN_ON, and QuickBoot STR resume
-        ComfortPolicy.WelcomeTracker wt = new ComfortPolicy.WelcomeTracker(1000L);
-        wt.onSuspendCheck(500L, 1000L);
-        check("before delay -> false", false, wt.readyToDismiss(1500L, 800));
-        check("after 800 ms delay -> true", true, wt.readyToDismiss(1800L, 800));
-        wt.markDone();
-        check("done -> false", false, wt.readyToDismiss(3000L, 800));
-        wt.onScreenOff();
-        check("while screen off -> false", false, wt.readyToDismiss(5000L, 800));
-        wt.onScreenOn(6000L);
-        check("screen on before delay -> false", false, wt.readyToDismiss(6500L, 800));
-        check("screen on after delay -> true", true, wt.readyToDismiss(6800L, 800));
-        wt.markDone();
-        wt.onSuspendCheck(300500L, 10000L);   // QuickBoot resume without broadcast
-        check("QuickBoot STR resume re-arms welcome dismiss", true, wt.readyToDismiss(10800L, 800));
-
         // 8. Plugged-in / Utility cabin sessions vs unoccupied charging, ACC-only, and remote Bluelink
         ComfortPolicy.DriveTracker pdt = new ComfortPolicy.DriveTracker();
         check("unoccupied overnight charging (IG2 off, screen off) ignored", false,
@@ -222,7 +206,7 @@ public final class ComfortPolicyTest {
                 ComfortPolicy.commandDisposition(wheelOn, state("wheel_heat", "-"), def, null, null));
         ComfortPolicy.Action passengerHigh = new ComfortPolicy.Action("seat_heat", "passenger", "high");
         ComfortConfig occupancyRequired = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45, ComfortConfig.POLICY_MATCH, true,
+                true, 25, 38, 50, true, 45, ComfortConfig.POLICY_MATCH, true,
                 ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF, true, 75, 85, 95, false);
         check("preflight passenger sensor lost defers", ComfortPolicy.CommandDisposition.DEFER,
                 ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired, null, null));
@@ -282,7 +266,7 @@ public final class ComfortPolicyTest {
         check("missing listener ignores stale reading once backoff elapsed", true,
                 ComfortPolicy.shouldAttemptListenerRegistration(false, true, 3000L, 0L, 2500L));
 
-        // 10. Cold-boot transient vs permanent refusals & confirmed out-of-Park guard
+        // 10. Cold-boot transient vs permanent refusals
         check("transient: vehicle service isn't running", false,
                 ComfortPolicy.isPermanentCommandRefusal("the vehicle service isn't running (yet)"));
         check("transient: car's service failed on boot", false,
@@ -293,15 +277,6 @@ public final class ComfortPolicyTest {
                 ComfortPolicy.isPermanentCommandRefusal("refused: the owner didn't allow wheel_heat for hmgapi-comfort"));
         check("permanent: rear seat lacks ventilation", true,
                 ComfortPolicy.isPermanentCommandRefusal("refused: the rear seats have no ventilation"));
-
-        check("cold-boot uninitialized gear/hv is NOT confirmed out of Park", false,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "-", "gear.park", "-")));
-        check("hv.ready=0 with gear.park=0 is NOT confirmed out of Park", false,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "0", "gear.park", "0")));
-        check("hv.ready=1 in Park is NOT out of Park", false,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "1", "gear.park", "1")));
-        check("hv.ready=1 with gear.park=0 IS confirmed out of Park", true,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "1", "gear.park", "0")));
 
         // 11. LoopbackServer + LoopbackClient round-trip for OCCUPANCY, CABIN_STATE, SeatCapabilities & WAKE
         final Map<String, String> liveSignals = new LinkedHashMap<String, String>();
@@ -417,11 +392,11 @@ public final class ComfortPolicyTest {
 
         // 17. Automatic passenger occupancy gating on startup climate (heat & vent)
         ComfortConfig autoPass = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
+                true, 25, 38, 50, true, 45,
                 ComfortConfig.POLICY_MATCH, true, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
         ComfortConfig alwaysPass = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
+                true, 25, 38, 50, true, 45,
                 ComfortConfig.POLICY_MATCH, false, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
 
@@ -682,7 +657,7 @@ public final class ComfortPolicyTest {
         check("threshold -1 F decrements ventLowF by 1", 74, def.withAdjustedThreshold(4, -1).ventLowF);
 
         ComfortConfig tiedCold = new ComfortConfig(
-                true, 800, true, 38, 38, 50, true, 45,
+                true, 38, 38, 50, true, 45,
                 ComfortConfig.POLICY_OFF, true, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
         ComfortConfig pushedUp = tiedCold.withAdjustedThreshold(0, 1);
@@ -693,7 +668,7 @@ public final class ComfortPolicyTest {
                 "37/37", pushedDown.heatHighF + "/" + pushedDown.heatMedF);
 
         ComfortConfig tightGap = new ComfortConfig(
-                true, 800, true, 25, 38, 70, true, 45,
+                true, 25, 38, 70, true, 45,
                 ComfortConfig.POLICY_OFF, true, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
         ComfortConfig gapUp = tightGap.withAdjustedThreshold(2, 1);
@@ -847,7 +822,7 @@ public final class ComfortPolicyTest {
                 metricBoarding.summary + " -> " + actions(metricBoarding.actions));
 
         // 24. Cold-boot projection runway, silent dark-standby gating, /proc/net/tcp & public state.json
-        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, standalone) stays silent to preserve startup_notice",
+        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, standalone) stays silent during unattended remote climate",
                 true, ComfortPolicy.isSilentParkedStandby(false, 6, 1, 1));
         check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, with standby marker) stays silent",
                 true, ComfortPolicy.isSilentParkedStandby(true, 6, 1, 1));
@@ -863,7 +838,7 @@ public final class ComfortPolicyTest {
                 true, ComfortPolicy.isSilentParkedStandby(false, 1, 1, 0));
         check("Silent standby: Micom DELAY_MODE (6) with unknown screen (-1) is silent",
                 true, ComfortPolicy.isSilentParkedStandby(false, 6, -1, 0));
-        check("Silent standby: Micom DELAY_MODE (6) with confirmed awake screen (0) allows welcome dismiss",
+        check("Silent standby: Micom DELAY_MODE (6) with confirmed awake screen (0) allows cabin polling",
                 false, ComfortPolicy.isSilentParkedStandby(false, 6, 0, 0));
         check("Silent standby: normal driver entry (power=1, mobisSleeping=0, ignOn=0) is active",
                 false, ComfortPolicy.isSilentParkedStandby(false, 1, 0, 0));

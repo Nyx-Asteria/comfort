@@ -10,7 +10,7 @@
 
     <!-- Required on Gen5W so Activity.finish() does not throw SecurityException -->
     <uses-permission android:name="android.permission.GET_TASKS" />
-    <!-- Required on Android 4.4 for 127.0.0.1 loopback IPC to WelcomeDaemon -->
+    <!-- Required on Android 4.4 for 127.0.0.1 loopback IPC to CabinDaemon -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application

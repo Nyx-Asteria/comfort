@@ -2,20 +2,6 @@
   "version": 1,
   "settings": [
     {
-      "key": "welcome_dismiss",
-      "type": "toggle",
-      "default": true,
-      "title": "Auto-dismiss startup notice",
-      "description": "Dismisses the startup safety notice in Park on cold boot and QuickBoot screen wake (requires HMG-API startup notice switch on)."
-    },
-    {
-      "key": "welcome_delay_ms",
-      "type": "number",
-      "default": 800,
-      "title": "Startup notice delay (ms)",
-      "description": "Delay after screen wake before sending startup_notice dismiss (0-10000 ms)."
-    },
-    {
       "key": "climate_enabled",
       "type": "toggle",
       "default": true,

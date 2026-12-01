@@ -9,7 +9,7 @@ import java.io.File;
 
 /**
  * Starts {@link ComfortService} on QuickBoot Mobis SCREEN_ON, APK update, or live mod enablement.
- * Cold-boot startup is owned solely by {@link WelcomeDaemon} (post-runway Binder launch) so neither
+ * Cold-boot startup is owned solely by {@link CabinDaemon} (post-runway Binder launch) so neither
  * late {@code BOOT_COMPLETED} broadcast queues nor silent parked wakes spawn {@code ComfortService}.
  */
 public final class BootReceiver extends BroadcastReceiver {
@@ -36,7 +36,7 @@ public final class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 && SystemClock.elapsedRealtime() < COLD_BOOT_UPTIME_GUARD_MS
                 && !ComfortPolicy.isProjectionTcpConnected()) {
-            // WelcomeDaemon starts ComfortService via Binder right after the 12 s post-boot runway.
+            // CabinDaemon starts ComfortService via Binder right after the 12 s post-boot runway.
             return;
         }
 

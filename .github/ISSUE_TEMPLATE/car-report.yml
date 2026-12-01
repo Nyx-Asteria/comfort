@@ -1,5 +1,5 @@
 name: Car Compatibility / Bug Report
-description: Report how Comfort & Startup works on your Gen5W vehicle or report an issue
+description: Report how Comfort works on your Gen5W vehicle or report an issue
 title: "[Car Report] "
 body:
   - type: input
@@ -27,6 +27,6 @@ body:
     id: details
     attributes:
       label: What Worked / What Happened
-      description: Share which features you tested (startup notice dismissal, seat heat, seat ventilation, steering wheel heat) and attach or paste the Comfort log from the HMG-API app if reporting a bug.
+      description: Share which features you tested (seat heat, seat ventilation, steering wheel heat) and attach or paste the Comfort log from the HMG-API app if reporting a bug.
     validations:
       required: true
