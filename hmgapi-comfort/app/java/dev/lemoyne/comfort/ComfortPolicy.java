@@ -20,6 +20,13 @@ public final class ComfortPolicy {
 
     private ComfortPolicy() {}
 
+    /** Back off even when no listener exists or its last registration failed. */
+    public static boolean shouldAttemptListenerRegistration(
+            boolean registered, boolean hasReading, long now, long lastAttempt, long interval) {
+        if (registered && hasReading) return false;
+        return lastAttempt < 0L || now - lastAttempt >= interval;
+    }
+
     /** Splits a vehicle reading key array into sub-arrays of at most {@code maxPerBatch} keys. */
     public static List<String[]> chunkVehicleKeys(String[] keys, int maxPerBatch) {
         if (keys == null || keys.length == 0) {

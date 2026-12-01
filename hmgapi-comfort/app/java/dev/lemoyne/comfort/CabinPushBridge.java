@@ -68,12 +68,12 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
     private Object datcSvc;
     private RawListenerBinder datcBinder;
     private Object datcProxy;
-    private long lastDatcAskMs;
+    private long lastDatcAskMs = -1L;
 
     private Object bcmSvc;
     private RawListenerBinder bcmBinder;
     private Object bcmProxy;
-    private long lastBcmAskMs;
+    private long lastBcmAskMs = -1L;
     private boolean prevIgnOn;
 
     @Override
@@ -85,8 +85,8 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
         wheelHeat = Integer.MIN_VALUE;
         datcSentinel = false;
         datcTempUnit = OccupantSignalProbe.TEMP_UNIT_UNKNOWN;
-        lastDatcAskMs = 0L;
-        lastBcmAskMs = 0L;
+        lastDatcAskMs = -1L;
+        lastBcmAskMs = -1L;
     }
 
     private boolean hasDatcReading() {
@@ -101,8 +101,8 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
             resolveReflectionLocked();
             if (!prevIgnOn && ignOn && !hasDatcReading()) {
                 // Ignition (IG1/IG2) just came ON: immediately rotate a fresh listener
-                lastDatcAskMs = 0L;
-                lastBcmAskMs = 0L;
+                lastDatcAskMs = -1L;
+                lastBcmAskMs = -1L;
             }
             prevIgnOn = ignOn;
 
@@ -112,9 +112,13 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                 datcSvc = null;
                 datcBinder = null;
                 datcProxy = null;
+                outsideF10 = Integer.MIN_VALUE;
+                outsideC10 = Integer.MIN_VALUE;
+                datcSentinel = false;
+                datcTempUnit = OccupantSignalProbe.TEMP_UNIT_UNKNOWN;
             }
-            if (datcBinder == null
-                    || (!hasDatcReading() && now - lastDatcAskMs >= datcRetryMs)) {
+            if (ComfortPolicy.shouldAttemptListenerRegistration(
+                    datcBinder != null, hasDatcReading(), now, lastDatcAskMs, datcRetryMs)) {
                 waitDatc = registerFreshDatcLocked(now);
             }
 
@@ -123,9 +127,10 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                 bcmSvc = null;
                 bcmBinder = null;
                 bcmProxy = null;
+                wheelHeat = Integer.MIN_VALUE;
             }
-            if (bcmBinder == null
-                    || (wheelHeat == Integer.MIN_VALUE && now - lastBcmAskMs >= bcmRetryMs)) {
+            if (ComfortPolicy.shouldAttemptListenerRegistration(
+                    bcmBinder != null, wheelHeat != Integer.MIN_VALUE, now, lastBcmAskMs, bcmRetryMs)) {
                 waitBcm = registerFreshBcmLocked(now);
             }
         }
@@ -276,6 +281,7 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
     }
 
     private boolean registerFreshDatcLocked(long now) {
+        lastDatcAskMs = now;
         if (getServiceMethod == null || datcStubAsInterface == null || datcListenerAsInterface == null
                 || datcRegisterMethod == null || datcStatusCreator == null || txOnDatcStatus < 0) {
             return false;
@@ -287,8 +293,11 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                 datcSvc = datcStubAsInterface.invoke(null, b);
                 if (datcSvc == null) return false;
             }
-            unregisterDatcLocked();
+            if (!unregisterDatcLocked()) return false;
+            outsideF10 = Integer.MIN_VALUE;
+            outsideC10 = Integer.MIN_VALUE;
             datcSentinel = false;
+            datcTempUnit = OccupantSignalProbe.TEMP_UNIT_UNKNOWN;
             RawListenerBinder binder = new RawListenerBinder(datcListenerDescriptor, txOnDatcStatus) {
                 @Override
                 void onCallback(Parcel d) throws Exception {
@@ -351,21 +360,25 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                 }
             };
             Object proxy = datcListenerAsInterface.invoke(null, binder);
-            datcRegisterMethod.invoke(datcSvc, proxy, binder);
+            // Retain our token before the remote call: a failed reply does not prove
+            // that the service did not register it.
             datcBinder = binder;
             datcProxy = proxy;
+            datcRegisterMethod.invoke(datcSvc, proxy, binder);
             lastDatcAskMs = now;
             return true;
         } catch (Throwable t) {
-            datcSvc = null;
-            datcBinder = null;
-            datcProxy = null;
-            lastDatcAskMs = now;
+            // Keep a potentially registered live token until exact unregister succeeds.
+            outsideF10 = Integer.MIN_VALUE;
+            outsideC10 = Integer.MIN_VALUE;
+            datcSentinel = false;
+            datcTempUnit = OccupantSignalProbe.TEMP_UNIT_UNKNOWN;
             return false;
         }
     }
 
     private boolean registerFreshBcmLocked(long now) {
+        lastBcmAskMs = now;
         if (getServiceMethod == null || bcmStubAsInterface == null || bcmListenerAsInterface == null
                 || bcmRegisterMethod == null || txOnBcmHeating < 0) {
             return false;
@@ -377,44 +390,46 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                 bcmSvc = bcmStubAsInterface.invoke(null, b);
                 if (bcmSvc == null) return false;
             }
-            unregisterBcmLocked();
+            if (!unregisterBcmLocked()) return false;
+            wheelHeat = Integer.MIN_VALUE;
             RawListenerBinder binder = new RawListenerBinder(bcmListenerDescriptor, txOnBcmHeating) {
                 @Override
                 void onCallback(Parcel d) {
                     int w = d.readInt();
                     d.readInt();   // rear defogger
-                    wheelHeat = w;
+                    wheelHeat = (w == 0 || w == 1) ? w : Integer.MIN_VALUE;
                 }
             };
             Object proxy = bcmListenerAsInterface.invoke(null, binder);
-            bcmRegisterMethod.invoke(bcmSvc, proxy, binder);
             bcmBinder = binder;
             bcmProxy = proxy;
+            bcmRegisterMethod.invoke(bcmSvc, proxy, binder);
             lastBcmAskMs = now;
             return true;
         } catch (Throwable t) {
-            bcmSvc = null;
-            bcmBinder = null;
-            bcmProxy = null;
-            lastBcmAskMs = now;
+            wheelHeat = Integer.MIN_VALUE;
             return false;
         }
     }
 
-    private void unregisterDatcLocked() {
-        if (datcSvc != null && datcUnregisterMethod != null && (datcProxy != null || datcBinder != null)) {
-            invokeUnregister(datcUnregisterMethod, datcSvc, datcProxy, datcBinder);
+    private boolean unregisterDatcLocked() {
+        if (datcBinder != null && datcSvc != null && isServiceAlive(datcSvc)
+                && !invokeUnregister(datcUnregisterMethod, datcSvc, datcProxy, datcBinder)) {
+            return false;
         }
         datcBinder = null;
         datcProxy = null;
+        return true;
     }
 
-    private void unregisterBcmLocked() {
-        if (bcmSvc != null && bcmUnregisterMethod != null && (bcmProxy != null || bcmBinder != null)) {
-            invokeUnregister(bcmUnregisterMethod, bcmSvc, bcmProxy, bcmBinder);
+    private boolean unregisterBcmLocked() {
+        if (bcmBinder != null && bcmSvc != null && isServiceAlive(bcmSvc)
+                && !invokeUnregister(bcmUnregisterMethod, bcmSvc, bcmProxy, bcmBinder)) {
+            return false;
         }
         bcmBinder = null;
         bcmProxy = null;
+        return true;
     }
 
     private static Method findOptionalNoArgMethod(Class<?> cls, String name) {
@@ -435,42 +450,38 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
 
     private static Method findUnregisterMethod(Class<?> svcIface, String exactName, Class<?> listenerIface) {
         Method[] methods = svcIface.getMethods();
-        Method fallback = null;
         for (int i = 0; i < methods.length; i++) {
             Method m = methods[i];
-            String n = m.getName();
-            String lower = n.toLowerCase(Locale.US);
-            boolean exact = exactName.equals(n);
-            if (!exact && !lower.startsWith("unregister") && !lower.startsWith("remove")) {
-                continue;
-            }
+            if (!exactName.equals(m.getName())) continue;
             Class<?>[] p = m.getParameterTypes();
             boolean validParams = (p.length == 2 && p[0] == listenerIface && p[1] == IBinder.class)
                     || (p.length == 1 && (p[0] == listenerIface || p[0] == IBinder.class));
             if (!validParams) {
                 continue;
             }
-            if (exact) {
-                return m;
-            }
-            if (fallback == null) {
-                fallback = m;
-            }
+            return m;
         }
-        return fallback;
+        return null;
     }
 
-    private static void invokeUnregister(Method m, Object svc, Object proxy, IBinder binder) {
+    private static boolean invokeUnregister(Method m, Object svc, Object proxy, IBinder binder) {
+        if (m == null || svc == null || binder == null) return false;
         try {
             Class<?>[] p = m.getParameterTypes();
+            Object result;
             if (p.length == 2) {
-                m.invoke(svc, proxy, binder);
+                result = m.invoke(svc, proxy, binder);
             } else if (p.length == 1 && p[0] == IBinder.class) {
-                m.invoke(svc, binder);
+                result = m.invoke(svc, binder);
             } else if (p.length == 1) {
-                m.invoke(svc, proxy);
+                result = m.invoke(svc, proxy);
+            } else {
+                return false;
             }
-        } catch (Throwable ignored) {}
+            return !(result instanceof Boolean) || ((Boolean) result).booleanValue();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean isServiceAlive(Object svcProxy) {

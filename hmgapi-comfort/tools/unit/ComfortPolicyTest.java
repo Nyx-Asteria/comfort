@@ -266,6 +266,22 @@ public final class ComfortPolicyTest {
         adjustments.observe(state("seat_heat.driver", "0"), true, 1);
         check("separate uncorrelated level fallback does not infer change", false, adjustments.isHeld(driverHigh));
 
+        // Backoff applies to missing, failed and live-but-silent listeners alike.
+        check("first listener registration immediately eligible", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, false, 0L, -1L, 2500L));
+        check("failed registration cannot repeat next poll", false,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, false, 200L, 0L, 2500L));
+        check("failed registration eligible at retry deadline", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, false, 2500L, 0L, 2500L));
+        check("healthy listener never rotates just because interval elapsed", false,
+                ComfortPolicy.shouldAttemptListenerRegistration(true, true, 90000L, 0L, 2500L));
+        check("silent listener obeys ACC backoff", false,
+                ComfortPolicy.shouldAttemptListenerRegistration(true, false, 2500L, 0L, 12000L));
+        check("silent listener may retry at ACC deadline", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(true, false, 12000L, 0L, 12000L));
+        check("missing listener ignores stale reading once backoff elapsed", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, true, 3000L, 0L, 2500L));
+
         // 10. Cold-boot transient vs permanent refusals & confirmed out-of-Park guard
         check("transient: vehicle service isn't running", false,
                 ComfortPolicy.isPermanentCommandRefusal("the vehicle service isn't running (yet)"));
