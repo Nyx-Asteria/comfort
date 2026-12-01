@@ -732,6 +732,33 @@ public final class ComfortPolicy {
         private float previous = Float.NaN;
         private String signature;
         private int minutes;
+        private long lastEvaluation = -1L;
+        private String lastResult = "No scheduled check yet";
+        private Check outstanding;
+
+        /** Read-only diagnostic snapshot; seeding and rearming are not scheduled checks. */
+        public static final class Status {
+            public final long lastEvaluation, nextDue;
+            public final String result;
+            Status(long lastEvaluation, long nextDue, String result) {
+                this.lastEvaluation = lastEvaluation;
+                this.nextDue = nextDue;
+                this.result = result;
+            }
+        }
+
+        public synchronized Status status() {
+            return new Status(lastEvaluation,
+                    lastCheck < 0L ? -1L : lastCheck + minutes * 60000L, lastResult);
+        }
+
+        public synchronized void complete(Check check, String result) {
+            if (check != null && check == outstanding) {
+                lastResult = result;
+                outstanding = null;
+            }
+        }
+
         public static final class Check {
             public final float previousTemp;
             public final boolean changed;
@@ -758,6 +785,9 @@ public final class ComfortPolicy {
             minutes = cfg.watchdogMinutes;
             previous = metric ? readAmbientC(readings) : readAmbientF(readings);
             lastCheck = now;
+            outstanding = null;
+            lastEvaluation = -1L;
+            lastResult = "No scheduled check yet";
         }
         public synchronized Check check(long now, ComfortConfig cfg, boolean metric,
                 Map<String, String> readings, boolean eligible) {
@@ -782,16 +812,31 @@ public final class ComfortPolicy {
             }
             if (now - lastCheck < minutes * 60000L) return null;
             lastCheck = now;
+            lastEvaluation = now;
+            outstanding = null;
             float temp = metric ? readAmbientC(readings) : readAmbientF(readings);
-            if (Float.isNaN(temp)) return null;
+            if (Float.isNaN(temp)) {
+                lastResult = "Outside temperature unavailable";
+                return null;
+            }
             float old = previous;
             previous = temp;
-            return new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0);
+            Check check = new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0);
+            if (!check.changed) {
+                lastResult = "Temperature unchanged";
+            } else {
+                lastResult = "Evaluating changed temperature";
+                outstanding = check;
+            }
+            return check;
         }
         public synchronized void reset() {
             lastCheck = -1L;
             previous = Float.NaN;
             signature = null;
+            lastEvaluation = -1L;
+            outstanding = null;
+            lastResult = "No scheduled check yet";
         }
     }
 

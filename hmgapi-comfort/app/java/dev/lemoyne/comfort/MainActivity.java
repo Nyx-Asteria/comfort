@@ -326,6 +326,12 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         case 5:
             toggle(parent,"Temperature watchdog","Reevaluate when the outside temperature changes",new Toggle(){public boolean value(){return current.watchdogEnabled;}public void change(boolean v){save(current.withWatchdog(v,current.watchdogMinutes));}});
             stepper(parent,"Check interval","1–10 minutes",new NumberModel(){public String value(){return current.watchdogMinutes+" min";}public void step(int delta){save(current.withWatchdog(current.watchdogEnabled,current.watchdogMinutes+delta));}public boolean enabled(){return current.watchdogEnabled;}public boolean canStep(int delta){return current.watchdogMinutes+delta>=1&&current.watchdogMinutes+delta<=10;}});
+            info(parent,"Watchdog status",new Value(){public String get(){return !current.watchdogEnabled?"Disabled":!current.climateEnabled?"Auto climate off":snapshot.watchdogState;}});
+            info(parent,"Last scheduled check",new Value(){public String get(){return current.watchdogEnabled&&current.climateEnabled?snapshot.watchdogLastCheck:"Not yet";}});
+            final TextView outcome=k.label("",13,k.secondary);
+            outcome.setPadding(0,d(6),0,d(6));
+            parent.addView(outcome,new LinearLayout.LayoutParams(-1,-2));
+            bind(new Runnable(){public void run(){outcome.setText("Result: "+(current.watchdogEnabled&&current.climateEnabled?snapshot.watchdogResult:"Not running"));}});
             info(parent,"Manual adjustments",new Value(){public String get(){return "Preserved when observed";}});
             parent.addView(button("Reset temperature thresholds",new View.OnClickListener(){public void onClick(View v){save(current.withDefaultThresholds());}}),new LinearLayout.LayoutParams(-1,d(38)));
             break;

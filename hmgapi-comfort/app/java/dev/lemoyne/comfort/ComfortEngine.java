@@ -53,6 +53,7 @@ public final class ComfortEngine {
         public final boolean connected;
         public final boolean metricUnits;
         public final long configSeq;
+        public final String watchdogState, watchdogLastCheck, watchdogResult;
 
         Snapshot(
                 ComfortConfig config,
@@ -89,7 +90,20 @@ public final class ComfortEngine {
                 boolean connected,
                 boolean metricUnits,
                 long configSeq) {
+            this(config, readings, passengerPresence, cabinState, seatCaps, lastClimateStatus,
+                    connected, metricUnits, configSeq, "Waiting for vehicle start", "Not yet", "No scheduled check yet");
+        }
+
+        Snapshot(ComfortConfig config, Map<String, String> readings,
+                OccupantSignalProbe.PassengerPresence passengerPresence,
+                OccupantSignalProbe.CabinState cabinState,
+                OccupantSignalProbe.SeatCapabilities seatCaps, String lastClimateStatus,
+                boolean connected, boolean metricUnits, long configSeq,
+                String watchdogState, String watchdogLastCheck, String watchdogResult) {
             this.config = config;
+            this.watchdogState = watchdogState;
+            this.watchdogLastCheck = watchdogLastCheck;
+            this.watchdogResult = watchdogResult;
             this.readings = readings;
             this.passengerPresence = passengerPresence == null
                     ? OccupantSignalProbe.PassengerPresence.UNAVAILABLE
@@ -342,9 +356,24 @@ public final class ComfortEngine {
             cfg = config;
             seq = syncGuard.getConfigSeq();
         }
-        return new Snapshot(cfg, new LinkedHashMap<String, String>(lastReadings),
-                lastPassengerPresence, lastCabinState, seatCaps,
-                lastClimateStatus, connected, isMetricUnits(), seq);
+        ComfortPolicy.TemperatureWatchdog.Status wd = temperatureWatchdog.status();
+        long now = SystemClock.elapsedRealtime();
+        Map<String, String> readings = new LinkedHashMap<String, String>(lastReadings);
+        OccupantSignalProbe.CabinState cabin = lastCabinState;
+        boolean completed = driveTracker.isCompleted();
+        boolean active = ComfortPolicy.isContinuingClimateSession(readings,
+                isScreenInteractive(cabin), cabin.ignOn, completed);
+        boolean enabled = cfg.climateEnabled && cfg.watchdogEnabled;
+        String state = !cfg.watchdogEnabled ? "Disabled" : !cfg.climateEnabled ? "Auto climate off"
+                : !connected ? "Waiting for HMG-API" : !completed ? "Waiting for initial check"
+                : !active ? "Waiting for powered cabin" : initialRecovery.isPending() ? "Initial recovery pending"
+                : wd.nextDue < 0L ? "Arming" : wd.nextDue <= now ? "Check due"
+                : "Next check in " + ((wd.nextDue - now + 999L) / 1000L) + " s";
+        String last = !enabled || wd.lastEvaluation < 0L ? "Not yet"
+                : Math.max(0L, (now - wd.lastEvaluation) / 1000L) + " s ago";
+        return new Snapshot(cfg, readings, lastPassengerPresence, cabin, seatCaps,
+                lastClimateStatus, connected, isMetricUnits(), seq, state, last,
+                enabled ? wd.result : "Not running");
     }
 
     /**
@@ -1010,12 +1039,28 @@ public final class ComfortEngine {
             if (!adjustmentTracker.isHeld(act)) eligible.add(act);
         }
         if (eligible.isEmpty()) {
-            Log.i(TAG, "[hmgapi-comfort] watchdog skipped (no changed eligible targets)");
+            String result = plan.actions.isEmpty() ? "No changed eligible targets"
+                    : "Observed adjustments preserved";
+            temperatureWatchdog.complete(check, result);
+            Log.i(TAG, "[hmgapi-comfort] watchdog skipped (" + result + ")");
             return;
         }
-        if (config != cfg || !config.watchdogEnabled || !running) return;
-        boolean applied = executeActionsWithRetry(api, eligible, false);
-        lastClimateStatus = stamp("Watchdog: " + plan.summary + (applied ? "" : " (partial)"));
+        if (config != cfg || !config.watchdogEnabled || !running) {
+            temperatureWatchdog.complete(check, "Cancelled (settings or worker changed)");
+            return;
+        }
+        long token = driveTracker.generation();
+        boolean applied;
+        try {
+            applied = executeActionsWithRetry(api, eligible, false, -1L, token);
+        } catch (IOException ex) {
+            temperatureWatchdog.complete(check, "Command check interrupted");
+            throw ex;
+        }
+        if (!driveTracker.isCurrent(token)) return;
+        String result = applied ? "Command round resolved" : "Command round incomplete";
+        temperatureWatchdog.complete(check, result);
+        lastClimateStatus = stamp("Watchdog: " + result + " (" + eligible.size() + " eligible target(s))");
         Log.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
     }
 

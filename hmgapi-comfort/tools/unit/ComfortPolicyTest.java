@@ -1069,6 +1069,26 @@ public final class ComfortPolicyTest {
         check("UI Fahrenheit bound disables plus", false, CabinDisplay.canStep(def.withAdjustedThreshold(0,100,false),0,1,false));
         check("UI Celsius bound disables minus", false, CabinDisplay.canStep(def.withAdjustedThreshold(3,-100,true),3,-1,true));
         check("UI normal threshold can step", true, CabinDisplay.canStep(def,0,1,false));
+        // Watchdog readout tracks scheduled evaluations rather than startup seeding.
+        ComfortPolicy.TemperatureWatchdog diagnostics = new ComfortPolicy.TemperatureWatchdog();
+        ComfortConfig wdConfig = def.withWatchdog(true,1);
+        diagnostics.seed(1000L,wdConfig,false,state("outside_temp_f","60"));
+        check("watchdog diagnostic seed is not an evaluation", -1L, diagnostics.status().lastEvaluation);
+        check("watchdog diagnostic next due", 61000L, diagnostics.status().nextDue);
+        diagnostics.check(61000L,wdConfig,false,state(),true);
+        check("watchdog diagnostic invalid sample time", 61000L, diagnostics.status().lastEvaluation);
+        check("watchdog diagnostic invalid sample result", "Outside temperature unavailable", diagnostics.status().result);
+        diagnostics.check(121000L,wdConfig,false,state("outside_temp_f","60"),true);
+        check("watchdog diagnostic unchanged result", "Temperature unchanged", diagnostics.status().result);
+        ComfortPolicy.TemperatureWatchdog.Check diagnosticCheck = diagnostics.check(181000L,wdConfig,false,state("outside_temp_f","49"),true);
+        check("watchdog diagnostic evaluating", "Evaluating changed temperature", diagnostics.status().result);
+        diagnostics.complete(diagnosticCheck,"No changed eligible targets");
+        check("watchdog diagnostic completion", "No changed eligible targets", diagnostics.status().result);
+        ComfortPolicy.TemperatureWatchdog.Check staleDiagnostic = diagnostics.check(241000L,wdConfig,false,state("outside_temp_f","44"),true);
+        diagnostics.reset();
+        diagnostics.complete(staleDiagnostic,"Stale result");
+        check("watchdog diagnostic reset rejects old completion", "No scheduled check yet", diagnostics.status().result);
+        check("watchdog diagnostic reset clears timestamp", -1L, diagnostics.status().lastEvaluation);
         System.exit(fail);
     }
 }
