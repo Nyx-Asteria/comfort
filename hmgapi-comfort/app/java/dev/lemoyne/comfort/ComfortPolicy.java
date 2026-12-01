@@ -579,17 +579,18 @@ public final class ComfortPolicy {
     }
 
     /**
-     * Ignition-aware overload for plugged-in / Utility Mode cabin sessions: triggers immediately
-     * when {@code BCM.getIGNStatus == true} ({@code ignOn == 1}) or BCM seat climate is powered
-     * ({@code seat_state.driver} in {@code 2..8}), while staying silent in ACC standby ({@code ignOn == 0}).
+     * Ignition-aware session gate for gasoline and EV cabins. EV ready remains authoritative.
+     * Otherwise explicit ignition ON allows an interactive cabin regardless of gear; explicit
+     * ignition OFF blocks stale seat telemetry. If ignition is unavailable, retain the legacy
+     * interactive Park + powered-seat fallback. A dark remote-climate wake must not start a session.
      */
     public static boolean isActiveClimateSession(
             Map<String, String> readings, boolean screenInteractive, int ignOn) {
         if (readings == null) return false;
         if ("1".equals(readings.get("hv.ready"))) return true;
-        return screenInteractive
-                && "1".equals(readings.get("gear.park"))
-                && (isBcmSeatClimateReady(readings) || ignOn == 1);
+        if (!screenInteractive || ignOn == 0) return false;
+        if (ignOn == 1) return true;
+        return "1".equals(readings.get("gear.park")) && isBcmSeatClimateReady(readings);
     }
 
     /**
@@ -719,13 +720,18 @@ public final class ComfortPolicy {
                 return !appliedThisDrive;
             }
             String hvReady = readings == null ? null : readings.get("hv.ready");
-            if (("0".equals(hvReady) || ignOn == 0)
-                    && !isBcmSeatClimateReady(readings)
-                    && ignOn != 1) {
+            // An explicit ignition-off sample outranks cached seat values on gasoline cars.
+            // Missing ignition retains the legacy EV-off/seat-unpowered fallback.
+            boolean confirmedOff = !"1".equals(hvReady) && (ignOn == 0
+                    || (ignOn != 1 && "0".equals(hvReady)
+                            && !isBcmSeatClimateReady(readings)));
+            if (confirmedOff) {
                 offTicks++;
                 if (offTicks >= 2) {
                     appliedThisDrive = false;
                 }
+            } else {
+                offTicks = 0; // require consecutive power-off samples
             }
             return false;
         }

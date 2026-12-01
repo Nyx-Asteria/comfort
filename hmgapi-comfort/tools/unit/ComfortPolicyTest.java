@@ -106,6 +106,41 @@ public final class ComfortPolicyTest {
         dt.onSuspendCheck(601000L);   // 10 min QuickBoot STR sleep
         check("QuickBoot STR sleep gap re-arms drive trigger", true, dt.shouldTrigger("1"));
 
+        // Gasoline K5: ignition is independent of EV readiness, gear and display-off.
+        Map<String, String> iceDrive = state("hv.ready", "-", "gear.park", "0", "seat_state.driver", "2");
+        Map<String, String> iceStale = state("hv.ready", "-", "gear.park", "1", "seat_state.driver", "8");
+        check("gasoline ignition ON in Drive permits initial climate", true,
+                ComfortPolicy.isActiveClimateSession(iceDrive, true, 1));
+        check("gasoline ignition ON with unavailable gear permits initial climate", true,
+                ComfortPolicy.isActiveClimateSession(state("hv.ready", "-"), true, 1));
+        check("dark remote ignition ON cannot initiate gasoline climate", false,
+                ComfortPolicy.isActiveClimateSession(iceDrive, false, 1));
+        check("explicit ignition OFF rejects stale active BCM in Park", false,
+                ComfortPolicy.isActiveClimateSession(iceStale, true, 0));
+        check("unknown ignition retains legacy Park/seat-ready fallback", true,
+                ComfortPolicy.isActiveClimateSession(iceStale, true, -1));
+        check("unknown ignition outside Park remains gated", false,
+                ComfortPolicy.isActiveClimateSession(iceDrive, true, -1));
+        check("EV ready remains authoritative despite ignition mismatch", true,
+                ComfortPolicy.isActiveClimateSession(state("hv.ready", "1"), false, 0));
+        ComfortPolicy.DriveTracker ice = new ComfortPolicy.DriveTracker();
+        check("gasoline startup can be caught after shifting out of Park", true,
+                ice.shouldTrigger(iceDrive, true, 1));
+        ice.markCompleted();
+        check("display off cannot retrigger gasoline drive", false,
+                ice.shouldTrigger(iceDrive, false, 1));
+        check("screen on in same gasoline drive remains completed", false,
+                ice.shouldTrigger(iceDrive, true, 1));
+        ice.shouldTrigger(iceStale, false, 0);
+        ice.shouldTrigger(state(), false, -1);
+        ice.shouldTrigger(iceStale, false, 0);
+        check("interrupted OFF samples cannot rearm gasoline drive", false,
+                ice.shouldTrigger(iceDrive, true, 1));
+        ice.shouldTrigger(iceStale, false, 0);
+        ice.shouldTrigger(iceStale, false, 0);
+        check("two explicit OFF samples rearm despite stale seat values", true,
+                ice.shouldTrigger(iceDrive, true, 1));
+
         // 7. WelcomeTracker across cold boot, SCREEN_OFF/SCREEN_ON, and QuickBoot STR resume
         ComfortPolicy.WelcomeTracker wt = new ComfortPolicy.WelcomeTracker(1000L);
         wt.onSuspendCheck(500L, 1000L);

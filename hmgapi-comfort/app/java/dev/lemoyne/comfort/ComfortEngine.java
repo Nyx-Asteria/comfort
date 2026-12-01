@@ -742,7 +742,8 @@ public final class ComfortEngine {
 
                 if (cabin.mobisSleeping == 1) {
                     mobisAwake = false;
-                    if (!"1".equals(v.get("hv.ready"))) {
+                    if (!"1".equals(v.get("hv.ready")) && cabin.ignOn == 0) {
+                        // Display sleep alone is not an ignition cycle on a gasoline vehicle.
                         driveTracker.onPowerOff();
                         boardingTracker.reset();
                         welcomeTracker.onScreenOff();
@@ -755,7 +756,7 @@ public final class ComfortEngine {
                 } else if (cabin.mobisSleeping == 0) {
                     mobisAwake = true;
                     if (lastEngineMobisSleeping == 1) {
-                        if (!"1".equals(v.get("hv.ready"))) {
+                        if (!"1".equals(v.get("hv.ready")) && cabin.ignOn == 0) {
                             driveTracker.onPowerOff();
                             boardingTracker.reset();
                             tempTimeoutRetries = 0;
@@ -922,9 +923,9 @@ public final class ComfortEngine {
                 continue;
             }
             if (!manual) {
-                if ("0".equals(v.get("hv.ready"))
-                        && !ComfortPolicy.isBcmSeatClimateReady(v)
-                        && cabin.ignOn != 1) {
+                if (!"1".equals(v.get("hv.ready"))
+                        && (cabin.ignOn == 0 || ("0".equals(v.get("hv.ready"))
+                                && !ComfortPolicy.isBcmSeatClimateReady(v) && cabin.ignOn != 1))) {
                     powerLostTicks++;
                     if (powerLostTicks >= 2) {
                         lastClimateStatus = stamp("Aborted (vehicle turned off)");
