@@ -560,6 +560,15 @@ public final class ComfortPolicy {
         return h != null && ("0".equals(h) || "1".equals(h) || "2".equals(h) || "3".equals(h));
     }
 
+    /** Continuing a completed drive does not require the display to remain on.
+     * Only a positive ignition/EV-ready signal extends eligibility in a dark cabin.
+     */
+    public static boolean isContinuingClimateSession(Map<String, String> readings,
+            boolean screenInteractive, int ignOn, boolean completedDrive) {
+        return isActiveClimateSession(readings, screenInteractive, ignOn)
+                || (completedDrive && readings != null && ignOn == 1);
+    }
+
     /** True when HSCAN reports active AC or DC charging (> 0). */
     public static boolean isChargingActive(Map<String, String> readings) {
         if (readings == null) return false;
@@ -967,12 +976,14 @@ public final class ComfortPolicy {
      */
     public static final class DriveTracker {
         private boolean appliedThisDrive;
+        private long generation;
         private int offTicks;
         private long lastSleepGap = Long.MIN_VALUE;
         private long lastWakeSeq = Long.MIN_VALUE;
 
         public synchronized void onSuspendCheck(long sleepGapMs) {
             if (lastSleepGap != Long.MIN_VALUE && sleepGapMs - lastSleepGap >= 3000L) {
+                generation++;
                 appliedThisDrive = false;
                 offTicks = 0;
             }
@@ -981,6 +992,7 @@ public final class ComfortPolicy {
 
         public synchronized void onWakeSeqCheck(long wakeSeq) {
             if (lastWakeSeq != Long.MIN_VALUE && wakeSeq > lastWakeSeq) {
+                generation++;
                 appliedThisDrive = false;
                 offTicks = 0;
             }
@@ -989,6 +1001,7 @@ public final class ComfortPolicy {
 
         /** Resets session state on explicit QuickBoot vehicle power-off (QB_SLEEP / QB_POW_OFF). */
         public synchronized void onPowerOff() {
+            generation++;
             appliedThisDrive = false;
             offTicks = 0;
         }
@@ -1012,7 +1025,8 @@ public final class ComfortPolicy {
                             && !isBcmSeatClimateReady(readings)));
             if (confirmedOff) {
                 offTicks++;
-                if (offTicks >= 2) {
+                if (offTicks >= 2 && appliedThisDrive) {
+                    generation++;
                     appliedThisDrive = false;
                 }
             } else {
@@ -1037,7 +1051,18 @@ public final class ComfortPolicy {
             appliedThisDrive = true;
         }
 
+        public synchronized long generation() { return generation; }
+
+        public synchronized boolean isCurrent(long token) { return token == generation; }
+
+        public synchronized boolean markCompleted(long token) {
+            if (token != generation) return false;
+            appliedThisDrive = true;
+            return true;
+        }
+
         public synchronized void reset() {
+            generation++;
             appliedThisDrive = false;
             offTicks = 0;
         }

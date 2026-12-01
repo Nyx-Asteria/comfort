@@ -1052,6 +1052,31 @@ public final class ComfortPolicyTest {
         long changedUnit = recovery.begin(1000L, def, false);
         recovery.update(changedUnit, unresolved);
         check("unit change cancels recovery", 0, recovery.take(16000L, def, true, true).size());
+        // A display-only sleep is not a new drive; dark activation still requires an established session.
+        Map<String, String> darkIce = state("hv.ready", "-", "gear.park", "0");
+        check("dark ignition alone cannot initiate climate", false,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, 1, false));
+        check("completed gasoline drive continues with display off", true,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, 1, true));
+        check("unknown ignition cannot continue dark gasoline drive", false,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, -1, true));
+        check("off ignition cannot continue dark gasoline drive", false,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, 0, true));
+        ComfortPolicy.DriveTracker sessionGuard = new ComfortPolicy.DriveTracker();
+        long staleSession = sessionGuard.generation();
+        sessionGuard.onPowerOff();
+        check("poweroff invalidates in-flight session", false, sessionGuard.isCurrent(staleSession));
+        check("cancelled startup cannot mark new drive complete", false, sessionGuard.markCompleted(staleSession));
+        check("cancelled startup leaves drive incomplete", false, sessionGuard.isCompleted());
+        long liveSession = sessionGuard.generation();
+        check("current startup can complete", true, sessionGuard.markCompleted(liveSession));
+        sessionGuard.onSuspendCheck(100L);
+        sessionGuard.onSuspendCheck(3200L);
+        check("suspend invalidates old session", false, sessionGuard.isCurrent(liveSession));
+        long wokeSession = sessionGuard.generation();
+        sessionGuard.onWakeSeqCheck(1L);
+        sessionGuard.onWakeSeqCheck(2L);
+        check("wake sequence invalidates old session", false, sessionGuard.isCurrent(wokeSession));
         System.exit(fail);
     }
 }
