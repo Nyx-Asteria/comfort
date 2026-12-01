@@ -25,6 +25,21 @@ public final class EmulatorVehicleTest {
         v.apply(new ComfortPolicy.Action("seat_vent","passenger","high"));
         v.apply(new ComfortPolicy.Action("wheel_heat","on",""));
         check("7".equals(v.readings().get("seat_state.driver"))&&"5".equals(v.readings().get("seat_state.passenger"))&&"1".equals(v.readings().get("wheel_heat")),"simulated writes");
+        check(!v.caps().hasAnyRearHeatSupported()&&!v.readings().containsKey("seat_state.rear_left"),"default rear absent");
+        v.set(patch("rear_left","heat2","rear_seats","both","rear_right","heat1"));
+        check(v.caps().isRearLeftHeatSupported()&&v.caps().isRearRightHeatSupported(),"both rear fitted");
+        check("7".equals(v.readings().get("seat_state.rear_left"))&&"6".equals(v.readings().get("seat_state.rear_right")),"rear heat independently");
+        v.apply(new ComfortPolicy.Action("seat_heat","rear_right","medium"));
+        check("7".equals(v.readings().get("seat_state.rear_right")),"rear policy write");
+        try{v.set(patch("rear_left","vent2","rear_seats","none"));throw new AssertionError("rear vent accepted");}catch(IllegalArgumentException expected){}
+        check(v.caps().hasAnyRearHeatSupported(),"invalid rear vent atomic");
+        v.set(patch("rear_seats","left"));
+        check(v.caps().isRearLeftHeatSupported()&&!v.caps().isRearRightHeatSupported()&&!v.readings().containsKey("seat_state.rear_right"),"left only");
+        try{v.set(patch("rear_right","heat1"));throw new AssertionError("absent rear accepted");}catch(IllegalArgumentException expected){}
+        v.set(patch("rear_seats","none"));
+        v.set(patch("rear_seats","both"));
+        check("2".equals(v.readings().get("seat_state.rear_left"))&&"2".equals(v.readings().get("seat_state.rear_right")),"removed equipment clears stale states");
+        check(!new EmulatorVehicle().caps().hasAnyRearHeatSupported(),"reset returns K5");
         System.out.println("EmulatorVehicleTest passed");
     }
 }

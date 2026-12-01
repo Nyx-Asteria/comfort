@@ -51,7 +51,7 @@ final class EmulatorBackend implements ComfortUiBackend {
                 !active()?"Waiting for powered cabin":wd.nextDue<0?"Arming":
                 wd.nextDue<=n?"Check due":"Next check in "+((wd.nextDue-n+999)/1000)+" s";
         boolean enabled=config.watchdogEnabled&&config.climateEnabled;
-        return new Snapshot(config,car.readings(),car.presence(),car.cabin(),EmulatorVehicle.K5,status,
+        return new Snapshot(config,car.readings(),car.presence(),car.cabin(),car.caps(),status,
                 car.connected(),car.metric(),sequence,gate,
                 enabled&&wd.lastEvaluation>=0?Math.max(0,(n-wd.lastEvaluation)/1000)+" s ago":"Not yet",
                 enabled?wd.result:"Not running");
@@ -75,14 +75,14 @@ final class EmulatorBackend implements ComfortUiBackend {
     public void removeListener(Listener l){listeners.remove(l);}
     public void triggerClimateNow(){
         if(!active()){status="Simulated climate check: powered cabin and connection required";emit();return;}
-        runPlan(ComfortPolicy.evaluateClimate(config,car.readings(),car.presence(),EmulatorVehicle.K5,car.metric()),true);
+        runPlan(ComfortPolicy.evaluateClimate(config,car.readings(),car.presence(),car.caps(),car.metric()),true);
         completed=true;watchdog.seed(now(),config,car.metric(),car.readings());emit();
     }
     private int runPlan(ComfortPolicy.Plan plan,boolean manual){
         int applied=0;
         for(ComfortPolicy.Action action:plan.actions){
             if(!manual&&adjustments.isHeld(action))continue;
-            if(ComfortPolicy.commandDisposition(action,car.readings(),config,car.presence(),EmulatorVehicle.K5)
+            if(ComfortPolicy.commandDisposition(action,car.readings(),config,car.presence(),car.caps())
                     !=ComfortPolicy.CommandDisposition.SEND)continue;
             car.apply(action);applied++;
         }
@@ -93,7 +93,7 @@ final class EmulatorBackend implements ComfortUiBackend {
     private void initial(){
         if(!active()||!config.climateEnabled)return;
         boolean passengerActive=ComfortPolicy.isSeatAlreadyActive(car.readings(),"passenger");
-        runPlan(ComfortPolicy.evaluateClimate(config,car.readings(),car.presence(),EmulatorVehicle.K5,car.metric()),false);
+        runPlan(ComfortPolicy.evaluateClimate(config,car.readings(),car.presence(),car.caps(),car.metric()),false);
         completed=true;boarding.onSessionClimateEvaluated(config,car.presence(),passengerActive);
         watchdog.seed(now(),config,car.metric(),car.readings());
     }
@@ -101,11 +101,11 @@ final class EmulatorBackend implements ComfortUiBackend {
         if(active()&&config.climateEnabled){
             if(!completed)initial();
             else if(boarding.shouldTriggerLateBoarding(config,car.readings(),true,car.ignOn(),car.presence())){
-                runPlan(ComfortPolicy.evaluatePassengerBoarding(config,car.readings(),car.presence(),EmulatorVehicle.K5,car.metric()),false);
+                runPlan(ComfortPolicy.evaluatePassengerBoarding(config,car.readings(),car.presence(),car.caps(),car.metric()),false);
             }else{
                 ComfortPolicy.TemperatureWatchdog.Check check=watchdog.check(now(),config,car.metric(),car.readings(),true);
                 if(check!=null&&check.changed){
-                    ComfortPolicy.Plan plan=ComfortPolicy.evaluateWatchdog(config,car.readings(),car.presence(),EmulatorVehicle.K5,car.metric(),check.previousTemp);
+                    ComfortPolicy.Plan plan=ComfortPolicy.evaluateWatchdog(config,car.readings(),car.presence(),car.caps(),car.metric(),check.previousTemp);
                     int applied=runPlan(plan,false);
                     watchdog.complete(check,plan.actions.isEmpty()?"No changed eligible targets":
                             applied==0?"Observed adjustments or active states preserved":"Simulated "+applied+" activation(s)");

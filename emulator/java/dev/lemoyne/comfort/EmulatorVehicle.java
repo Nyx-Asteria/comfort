@@ -7,7 +7,9 @@ import java.util.Locale;
 /** Independent, in-memory DL322 gasoline vehicle signals. No platform or I/O calls. */
 final class EmulatorVehicle {
     static final OccupantSignalProbe.SeatCapabilities K5=new OccupantSignalProbe.SeatCapabilities(1,0,0);
-    private int driver=2,passenger=2;
+    private int driver=2,passenger=2,rearLeft=2,rearRight=2;
+    private boolean rearLeftEquipped,rearRightEquipped;
+    OccupantSignalProbe.SeatCapabilities caps(){return new OccupantSignalProbe.SeatCapabilities(1,rearLeftEquipped?1:0,rearRightEquipped?1:0);}
     private String wheel="0",occupancy="empty",ignition="on",gear="park";
     private float tempF=60f;
     private boolean connected=true,metric=false;
@@ -28,12 +30,14 @@ final class EmulatorVehicle {
         m.put("outside_temp",Float.isNaN(tempF)?"-":Float.toString(ComfortPolicy.fahrenheitToCelsius(tempF)));
         m.put("wheel_heat",wheel);
         seat(m,"driver",driver);seat(m,"passenger",passenger);
+        if(rearLeftEquipped)seat(m,"rear_left",rearLeft);
+        if(rearRightEquipped)seat(m,"rear_right",rearRight);
         return m;
     }
     OccupantSignalProbe.CabinState cabin(){
         Map<String,String> m=readings();
         return new OccupantSignalProbe.CabinState(presence(),m.get("outside_temp_f"),m.get("outside_temp"),
-                wheel,ignOn(),ignOn(),1,0,false,K5,metric?OccupantSignalProbe.TEMP_UNIT_C:OccupantSignalProbe.TEMP_UNIT_F);
+                wheel,ignOn(),ignOn(),1,0,false,caps(),metric?OccupantSignalProbe.TEMP_UNIT_C:OccupantSignalProbe.TEMP_UNIT_F);
     }
     private static void seat(Map<String,String> m,String key,int raw){
         m.put("seat_state."+key,Integer.toString(raw));
@@ -63,13 +67,25 @@ final class EmulatorVehicle {
     }
     /** All fields validated before any mutation. */
     void set(Map<String,String> patch){
-        int d=driver,p=passenger;String w=wheel,o=occupancy,i=ignition,g=gear;
+        int d=driver,p=passenger,l=rearLeft,r=rearRight;
+        boolean le=rearLeftEquipped,re=rearRightEquipped;
+        String w=wheel,o=occupancy,i=ignition,g=gear;
         float f=tempF;boolean c=connected,m=metric;
         if(patch.containsKey("temp_f")&&patch.containsKey("temp_c"))throw new IllegalArgumentException("Specify one temperature unit");
         for(Map.Entry<String,String> entry:patch.entrySet()){
             String key=entry.getKey(),v=entry.getValue().trim().toLowerCase(Locale.US);
             if("driver".equals(key))d=seatValue(v);
             else if("passenger".equals(key))p=seatValue(v);
+            else if("rear_seats".equals(key)){
+                choice(key,v,"none","both","left","right");
+                le="both".equals(v)||"left".equals(v);
+                re="both".equals(v)||"right".equals(v);
+            }
+            else if("rear_left".equals(key)||"rear_right".equals(key)){
+                int raw=seatValue(v);
+                if(raw>=3&&raw<=5)throw new IllegalArgumentException("Rear seats support heating only");
+                if("rear_left".equals(key))l=raw;else r=raw;
+            }
             else if("wheel".equals(key)){choice(key,v,"off","on","unknown");w="off".equals(v)?"0":"on".equals(v)?"1":"-";}
             else if("occupancy".equals(key))o=choice(key,v,"empty","occupied","unknown");
             else if("ignition".equals(key))i=choice(key,v,"off","acc","on","unknown");
@@ -80,7 +96,10 @@ final class EmulatorVehicle {
             else if("units".equals(key))m="c".equals(choice(key,v,"f","c"));
             else throw new IllegalArgumentException("Unknown field: "+key);
         }
+        if(patch.containsKey("rear_left")&&!le)throw new IllegalArgumentException("Rear left seat not equipped");
+        if(patch.containsKey("rear_right")&&!re)throw new IllegalArgumentException("Rear right seat not equipped");
         driver=d;passenger=p;wheel=w;occupancy=o;ignition=i;gear=g;tempF=f;connected=c;metric=m;
+        rearLeftEquipped=le;rearRightEquipped=re;rearLeft=le?l:2;rearRight=re?r:2;
     }
     void apply(ComfortPolicy.Action action){
         if("wheel_heat".equals(action.command)&&"on".equals(action.target)){wheel="1";return;}
@@ -90,9 +109,14 @@ final class EmulatorVehicle {
         if(raw==15)return;
         if("driver".equals(action.target))driver=raw;
         else if("passenger".equals(action.target))passenger=raw;
+        else if("seat_heat".equals(action.command)&&"rear_left".equals(action.target)&&rearLeftEquipped)rearLeft=raw;
+        else if("seat_heat".equals(action.command)&&"rear_right".equals(action.target)&&rearRightEquipped)rearRight=raw;
     }
     String describe(){
         return "profile=DL322_K5_EX driver="+seatText(driver)+" passenger="+seatText(passenger)+
+                " rear_seats="+(rearLeftEquipped?(rearRightEquipped?"both":"left"):(rearRightEquipped?"right":"none"))+
+                " rear_left="+(rearLeftEquipped?seatText(rearLeft):"absent")+
+                " rear_right="+(rearRightEquipped?seatText(rearRight):"absent")+
                 " wheel="+("1".equals(wheel)?"on":"0".equals(wheel)?"off":"unknown")+
                 " temp_f="+(Float.isNaN(tempF)?"unknown":Float.toString(tempF))+" occupancy="+occupancy+
                 " ignition="+ignition+" gear="+gear+" connected="+connected+" units="+(metric?"C":"F");

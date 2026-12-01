@@ -33,7 +33,7 @@ Each command is one line, compatible with Windows CMD. No root required. All SET
 | connected | true, false |
 | units | F, C (display units, independent of temperature input unit) |
 
-Temperature range/sentinel validation is the existing production policy: F -58..158, C -50..70, -40 rejected. Rear hardware and EV-ready are fixed to the K5 EX profile; non-Park gears map to gear.park=0.
+Temperature range/sentinel validation is the existing production policy: F -58..158, C -50..70, -40 rejected. EV-ready is fixed to the K5 EX gasoline profile; rear hardware defaults absent but can be overridden for emulator UI tests; non-Park gears map to gear.park=0.
 
 ```cmd
 adb shell am broadcast -n dev.lemoyne.comfort.emulator/dev.lemoyne.comfort.EmulatorReceiver -a dev.lemoyne.comfort.emulator.SET --es driver heat3
@@ -64,4 +64,14 @@ QUERY returns telemetry and current settings; CHECK invokes the same simulated m
 ```cmd
 adb shell screencap -p /sdcard/comfort.png
 adb pull /sdcard/comfort.png
+```
+
+## Optional rear heated seat test equipment
+
+The default DL322 profile remains unchanged. Set `rear_seats` to `both`, `left`, `right`, or `none`; independently set `rear_left` and `rear_right` to off, heat1, heat2, heat3 or unknown when equipped. These fields are validated atomically; rear ventilation and writes to absent equipment are rejected. Removing equipment clears its simulated state. The third heat level is a synthetic presentation test, not a claim about a particular Kia trim (some hardware uses two levels). Shared production policy remains authoritative. RESET or process restart returns to the default no-rear-seat profile. Equipment overrides do not persist; Comfort settings do.
+
+```cmd
+adb shell am broadcast -n dev.lemoyne.comfort.emulator/dev.lemoyne.comfort.EmulatorReceiver -a dev.lemoyne.comfort.emulator.SET --es rear_seats both --es rear_left heat2 --es rear_right heat1
+adb shell am broadcast -n dev.lemoyne.comfort.emulator/dev.lemoyne.comfort.EmulatorReceiver -a dev.lemoyne.comfort.emulator.SET --es rear_seats left
+adb shell am broadcast -n dev.lemoyne.comfort.emulator/dev.lemoyne.comfort.EmulatorReceiver -a dev.lemoyne.comfort.emulator.SET --es rear_seats none
 ```
