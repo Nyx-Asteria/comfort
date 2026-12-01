@@ -5,7 +5,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, "1.1", "1.2"]
+    branches: [main, "1.1", "1.2", "2.0.0"]
 
 permissions:
   contents: read
@@ -42,4 +42,4 @@ jobs:
           PY
 
   mod:
-    uses: Open-HMG/HMG-API/.github/workflows/mod.yml@daa083717f07565ba16dc8a4d26291b7d68d3bf4
+    uses: Open-HMG/HMG-API/.github/workflows/mod.yml@v1.1.0
