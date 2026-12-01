@@ -1,3 +1,9 @@
+# Comfort 2.0.0 — passenger occupancy recovery
+
+2026-12-01. Previous source 55a80de CI 46720921800 passed. Fix passenger-only-when-occupied policy: unknown/null occupancy defers both heat and ventilation, in either unit; preserve unconditional passenger mode when the option is disabled. Existing active passenger seat remains untouched. Unknown at initial session no longer falsely marks passenger handled; late boarding path can act after reliable occupancy returns. Preserve pre-existing passenger activation in tracker even if sensor initially unknown; unknown/interrupted samples reset debounce counters but never clear the handled latch. Added regression coverage, adjusted explicit follower-policy fixtures to disable occupancy detection when testing unconditional following. No SDK, signing, package metadata or companion changes. New CI pending; vehicle verification pending. This is initial planning/boarding gating, not a complete manual command arbiter: occupancy revalidation during retry, user-off races, ignition/session detection, delayed command recovery, and sensor interpretation on gasoline K5 remain next. Local full test not available via current GitHub-only source access; CI is authoritative for compile and host tests.
+
+---
+
 # Comfort 2.0.0 — release versioning correction
 
 2026-12-01. Owner explicitly drops RC labels. First full release 2.0.0; subsequent fixes 2.0.n. Track unpublished work by SHA and CI run; full releases only, no prerelease suffix. No tag, publication, runtime or signing changes here. Prior SDK checkpoint CI 46719936962 observed completed / success. New documentation checkpoint CI pending. Next work unchanged: verify CI and backend audit.

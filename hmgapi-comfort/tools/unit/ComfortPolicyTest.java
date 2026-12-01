@@ -61,7 +61,7 @@ public final class ComfortPolicyTest {
         // 3. Follower seat policies (match vs 1 step lower) + 2-step rear fallback
         ComfortConfig fam = new ComfortConfig(
                 true, 800, true, 25, 38, 50, true, 45,
-                ComfortConfig.POLICY_MATCH, ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH,
+                ComfortConfig.POLICY_MATCH, false, ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH,
                 true, 75, 85, 95, false);
         ComfortPolicy.Plan pfam = ComfortPolicy.evaluateClimate(fam, 22.0f, state());
         check("22 F family policies (match pass, -1 rear_left, match rear_right)",
@@ -73,7 +73,7 @@ public final class ComfortPolicyTest {
         // 4. Summer seat ventilation (front seats only, rear never ventilated)
         ComfortConfig passLower = new ComfortConfig(
                 true, 800, true, 25, 38, 50, true, 45,
-                ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH, ComfortConfig.POLICY_MATCH,
+                ComfortConfig.POLICY_LOWER, false, ComfortConfig.POLICY_MATCH, ComfortConfig.POLICY_MATCH,
                 true, 75, 85, 95, false);
         ComfortPolicy.Plan p78 = ComfortPolicy.evaluateClimate(passLower, 78.0f, state());
         check("78 F -> driver vent low (passenger -1 = off)", "seat_vent driver low", actions(p78.actions));
@@ -330,8 +330,26 @@ public final class ComfortPolicyTest {
         ComfortPolicy.Plan fallbackHeat = ComfortPolicy.evaluateClimate(
                 autoPass, 22.0f, state("seat_state.driver", "2", "seat_state.passenger", "2", "wheel_heat", "0"),
                 OccupantSignalProbe.PassengerPresence.UNAVAILABLE);
-        check("unavailable sensor falls back gracefully to configured policy",
-                "seat_heat driver high | seat_heat passenger high | wheel_heat on", actions(fallbackHeat.actions));
+        check("unavailable occupancy defers passenger heat but preserves driver and wheel",
+                "seat_heat driver high | wheel_heat on", actions(fallbackHeat.actions));
+        check("unknown occupancy is reported distinctly", true,
+                fallbackHeat.summary.contains("passenger occupancy unavailable"));
+        check("unavailable occupancy defers passenger ventilation",
+                "seat_vent driver medium", actions(ComfortPolicy.evaluateClimate(
+                        autoPass, 90.0f, state(), OccupantSignalProbe.PassengerPresence.UNAVAILABLE).actions));
+        check("null occupancy also defers passenger heat",
+                "seat_heat driver high | wheel_heat on", actions(ComfortPolicy.evaluateClimate(
+                        autoPass, 22.0f, state("wheel_heat", "0"),
+                        (OccupantSignalProbe.PassengerPresence) null).actions));
+        check("metric unknown occupancy defers passenger ventilation",
+                "seat_vent driver medium", actions(ComfortPolicy.evaluateClimate(
+                        autoPass, state("outside_temp", "30.0"),
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE,
+                        OccupantSignalProbe.SeatCapabilities.ALL_EQUIPPED, true).actions));
+        check("occupancy disabled preserves unconditional passenger policy even if sensor unknown",
+                "seat_heat driver high | seat_heat passenger high | wheel_heat on",
+                actions(ComfortPolicy.evaluateClimate(alwaysPass, 22.0f, state("wheel_heat", "0"),
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE).actions));
 
         ComfortPolicy.Plan forcedHeat = ComfortPolicy.evaluateClimate(
                 alwaysPass, 22.0f, state("seat_state.driver", "2", "seat_state.passenger", "2", "wheel_heat", "0"), soloEmpty);
@@ -367,6 +385,36 @@ public final class ComfortPolicyTest {
         btSeatedStart.onSessionClimateEvaluated(autoPass, seatedUnbuckled);
         check("passenger already seated at startup does not double-fire mid-session", false,
                 btSeatedStart.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedBuckled));
+
+        // An unknown initial sensor state is pending, and only consecutive reliable samples count.
+        ComfortPolicy.PassengerBoardingTracker delayed = new ComfortPolicy.PassengerBoardingTracker();
+        delayed.onSessionClimateEvaluated(autoPass, OccupantSignalProbe.PassengerPresence.UNAVAILABLE);
+        check("unknown initial occupancy does not trigger", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true,
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE));
+        check("first recovered occupied sample waits", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedUnbuckled));
+        check("unknown sample breaks boarding debounce", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true,
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE));
+        check("recovered occupancy must begin consecutive count again", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedUnbuckled));
+        check("two confirmed occupied samples recover deferred passenger action", true,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedUnbuckled));
+        delayed.markBoardingHandled();
+        for (int i = 0; i < 5; i++) {
+            delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, soloEmpty);
+        }
+        delayed.shouldTriggerLateBoarding(autoPass, drvSession, true,
+                OccupantSignalProbe.PassengerPresence.UNAVAILABLE);
+        delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, soloEmpty);
+        check("interrupted vacancy cannot re-arm an already handled passenger", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedBuckled));
+        ComfortPolicy.PassengerBoardingTracker activeUnknown = new ComfortPolicy.PassengerBoardingTracker();
+        activeUnknown.onSessionClimateEvaluated(autoPass,
+                OccupantSignalProbe.PassengerPresence.UNAVAILABLE, true);
+        check("already active passenger seat with unknown sensor is preserved", false,
+                activeUnknown.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedBuckled));
 
         // 20. QuickBoot plugged-in charging: CabinState push fallback, DisplayOff vs BlackScreen, and ACC -> Ignition ON
         check("DisplayOff sets avAwake=0 without mobisSleeping=1", "0/0",

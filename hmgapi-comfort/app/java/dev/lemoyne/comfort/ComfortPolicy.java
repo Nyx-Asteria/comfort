@@ -486,9 +486,15 @@ public final class ComfortPolicy {
             notes.add("passenger kept (already active)");
             return;
         }
-        if (autoDetect && presence != null && presence.available && !presence.occupied) {
-            notes.add("passenger empty");
-            return;
+        if (autoDetect) {
+            if (presence == null || !presence.available) {
+                notes.add("passenger occupancy unavailable");
+                return;
+            }
+            if (!presence.occupied) {
+                notes.add("passenger empty");
+                return;
+            }
         }
         String lvl = levelName(level);
         out.add(new Action(cmd, "passenger", lvl));
@@ -759,15 +765,21 @@ public final class ComfortPolicy {
 
         public synchronized void onSessionClimateEvaluated(
                 ComfortConfig cfg, OccupantSignalProbe.PassengerPresence presenceAtStart) {
+            onSessionClimateEvaluated(cfg, presenceAtStart, false);
+        }
+
+        public synchronized void onSessionClimateEvaluated(
+                ComfortConfig cfg, OccupantSignalProbe.PassengerPresence presenceAtStart,
+                boolean passengerAlreadyActive) {
             sessionReady = true;
             occupiedTicks = 0;
             emptyTicks = 0;
             boolean policyActive = cfg != null && !ComfortConfig.POLICY_OFF.equals(cfg.passengerPolicy);
-            boolean alreadyHandled = policyActive
-                    && (presenceAtStart == null
-                            || !presenceAtStart.available
-                            || presenceAtStart.occupied);
-            appliedForCurrentOccupant = alreadyHandled;
+            // An unavailable sensor deferred the initial passenger action, not completed it.
+            // An already active seat belongs to the existing occupant/manual or remote climate.
+            appliedForCurrentOccupant = policyActive && (passengerAlreadyActive
+                    || (presenceAtStart != null && presenceAtStart.available
+                            && presenceAtStart.occupied));
         }
 
         public synchronized boolean shouldTriggerLateBoarding(
@@ -792,6 +804,9 @@ public final class ComfortPolicy {
                     || !isActiveClimateSession(readings, screenInteractive, ignOn)
                     || presence == null
                     || !presence.available) {
+                // Unknown/interrupted samples cannot count toward consecutive boarding or vacancy.
+                occupiedTicks = 0;
+                emptyTicks = 0;
                 return false;
             }
             if (presence.occupied) {

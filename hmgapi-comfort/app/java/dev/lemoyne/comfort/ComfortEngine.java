@@ -1018,15 +1018,17 @@ public final class ComfortEngine {
                 config, v, presence, seatCaps, isMetricUnits());
         if (plan.actions.isEmpty()) {
             driveTracker.markCompleted();
-            boardingTracker.onSessionClimateEvaluated(config, presence);
+            boardingTracker.onSessionClimateEvaluated(config, presence,
+                    ComfortPolicy.isSeatAlreadyActive(v, "passenger"));
             lastClimateStatus = stamp(plan.summary);
             Log.i(TAG, "[hmgapi-comfort] " + plan.summary);
             return;
         }
 
+        boolean passengerAlreadyActive = ComfortPolicy.isSeatAlreadyActive(v, "passenger");
         boolean appliedAll = executeActionsWithRetry(api, plan.actions);
         driveTracker.markCompleted();
-        boardingTracker.onSessionClimateEvaluated(config, presence);
+        boardingTracker.onSessionClimateEvaluated(config, presence, passengerAlreadyActive);
         lastClimateStatus = stamp(plan.summary + (appliedAll ? "" : " (partial)"));
         Log.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
         if (config.toastOnApply) {
