@@ -20,6 +20,8 @@ has "apk contains ComfortPolicy" "Ldev/lemoyne/comfort/ComfortPolicy;" "$DEX_STR
 has "apk contains CabinDaemon" "Ldev/lemoyne/comfort/CabinDaemon;" "$DEX_STRINGS"
 has "apk contains MainActivity" "Ldev/lemoyne/comfort/MainActivity;" "$DEX_STRINGS"
 has "apk contains KiaUi" "Ldev/lemoyne/comfort/KiaUi;" "$DEX_STRINGS"
+has "apk contains KiaControls" "Ldev/lemoyne/comfort/KiaControls" "$DEX_STRINGS"
+has "apk contains CabinDisplay" "Ldev/lemoyne/comfort/CabinDisplay;" "$DEX_STRINGS"
 has "apk contains ComfortTheme" "Ldev/lemoyne/comfort/ComfortTheme;" "$DEX_STRINGS"
 has "apk contains ComfortIcons" "Ldev/lemoyne/comfort/ComfortIcons;" "$DEX_STRINGS"
 has "apk contains ComfortWidgets" "Ldev/lemoyne/comfort/ComfortWidgets;" "$DEX_STRINGS"

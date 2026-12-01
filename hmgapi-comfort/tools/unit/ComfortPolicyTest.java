@@ -1052,6 +1052,23 @@ public final class ComfortPolicyTest {
         sessionGuard.onWakeSeqCheck(1L);
         sessionGuard.onWakeSeqCheck(2L);
         check("wake sequence invalidates old session", false, sessionGuard.isCurrent(wokeSession));
+        // Native UI presentation: unknown is distinct from off, combined BCM wins,
+        // wheel has one binary state, no contradictory fallback levels.
+        check("UI missing seat is unknown", "Unknown", CabinDisplay.seat(state(),"driver",true).label(false));
+        check("UI combined off wins over stale heat", "Off", CabinDisplay.seat(state("seat_state.driver","2","seat_heat.driver","3"),"driver",true).label(false));
+        check("UI combined high heat", "Heating 3", CabinDisplay.seat(state("seat_state.driver","8"),"driver",true).label(false));
+        check("UI combined low ventilation", "Ventilation 1", CabinDisplay.seat(state("seat_state.driver","3"),"driver",true).label(false));
+        check("UI conflicting fallback levels unknown", "Unknown", CabinDisplay.seat(state("seat_heat.driver","2","seat_vent.driver","1"),"driver",true).label(false));
+        check("UI fallback zero levels off", "Off", CabinDisplay.seat(state("seat_heat.driver","0","seat_vent.driver","0"),"driver",true).label(false));
+        check("UI heat-only seat off", "Off", CabinDisplay.seat(state("seat_heat.rear_left","0"),"rear_left",false).label(false));
+        check("UI unsupported vent not displayed", "Unknown", CabinDisplay.seat(state("seat_state.driver","5"),"driver",false).label(false));
+        check("UI wheel unavailable", "Unknown", CabinDisplay.wheel(state()).label(true));
+        check("UI wheel off", "Off", CabinDisplay.wheel(state("wheel_heat","0")).label(true));
+        check("UI wheel on binary", "On", CabinDisplay.wheel(state("wheel_heat","1")).label(true));
+        check("UI wheel invalid raw not a stage", "Unknown", CabinDisplay.wheel(state("wheel_heat","3")).label(true));
+        check("UI Fahrenheit bound disables plus", false, CabinDisplay.canStep(def.withAdjustedThreshold(0,100,false),0,1,false));
+        check("UI Celsius bound disables minus", false, CabinDisplay.canStep(def.withAdjustedThreshold(3,-100,true),3,-1,true));
+        check("UI normal threshold can step", true, CabinDisplay.canStep(def,0,1,false));
         System.exit(fail);
     }
 }

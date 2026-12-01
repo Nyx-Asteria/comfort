@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -190,35 +191,37 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
     private interface Toggle { boolean value(); void change(boolean value); }
     private void toggle(LinearLayout parent,String title,String sub,final Toggle model) {
         LinearLayout r=setting(parent,title,sub);
-        final TextView control=button("",new View.OnClickListener(){public void onClick(View v){model.change(!model.value());}});
+        final KiaControls.ToggleSwitch control=new KiaControls.ToggleSwitch(k);
         control.setContentDescription(title);
-        r.addView(control,new LinearLayout.LayoutParams(d(72),d(36)));
-        bind(new Runnable(){public void run(){boolean on=model.value();control.setText(on?"On":"Off");
-            control.setBackground(k.press(on?k.selected:k.panel,true));control.setTextColor(on?k.accent:k.secondary);}});
+        control.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){
+            public void onCheckedChanged(CompoundButton button,boolean checked){
+                if(!control.isBinding())model.change(checked);
+            }});
+        r.addView(control,new LinearLayout.LayoutParams(d(72),d(38)));
+        bind(new Runnable(){public void run(){control.bind(model.value());}});
     }
-    private interface NumberModel { String value(); void step(int delta); boolean enabled(); }
+    private interface NumberModel { String value(); void step(int delta); boolean enabled(); boolean canStep(int delta); }
     private void stepper(LinearLayout parent,String title,String sub,final NumberModel model) {
         LinearLayout r=setting(parent,title,sub);
-        final TextView minus=button("−",new View.OnClickListener(){public void onClick(View v){if(model.enabled())model.step(-1);}});
+        final TextView minus=button("−",new View.OnClickListener(){public void onClick(View v){if(model.enabled()&&model.canStep(-1))model.step(-1);}});
         final TextView value=k.label("",16,k.text);value.setGravity(Gravity.CENTER);
-        final TextView plus=button("+",new View.OnClickListener(){public void onClick(View v){if(model.enabled())model.step(1);}});
+        final TextView plus=button("+",new View.OnClickListener(){public void onClick(View v){if(model.enabled()&&model.canStep(1))model.step(1);}});
         minus.setContentDescription("Decrease "+title);plus.setContentDescription("Increase "+title);
         r.addView(minus,new LinearLayout.LayoutParams(d(37),d(36)));
         r.addView(value,new LinearLayout.LayoutParams(d(68),d(36)));
         r.addView(plus,new LinearLayout.LayoutParams(d(37),d(36)));
         bind(new Runnable(){public void run(){value.setText(model.value());boolean on=model.enabled();
-            minus.setEnabled(on);plus.setEnabled(on);value.setAlpha(on?1f:0.45f);minus.setAlpha(on?1f:0.45f);plus.setAlpha(on?1f:0.45f);}});
+            boolean down=on&&model.canStep(-1),up=on&&model.canStep(1);
+            minus.setEnabled(down);plus.setEnabled(up);value.setAlpha(on?1f:0.45f);
+            minus.setAlpha(down?1f:0.45f);plus.setAlpha(up?1f:0.45f);}});
     }
-    private int threshold(int i) {
-        int[] values=snapshot.metricUnits?new int[]{current.heatHighC,current.heatMedC,current.heatLowC,current.wheelC,current.ventLowC,current.ventMedC,current.ventHighC}
-                :new int[]{current.heatHighF,current.heatMedF,current.heatLowF,current.wheelF,current.ventLowF,current.ventMedF,current.ventHighF};
-        return values[i];
-    }
+    private int threshold(int i) {return CabinDisplay.threshold(current,i,snapshot.metricUnits);}
     private void thresholdRow(LinearLayout parent,String title,String sub,final int index) {
         stepper(parent,title,sub,new NumberModel(){
             public String value(){return threshold(index)+(snapshot.metricUnits?"°C":"°F");}
             public void step(int delta){save(current.withAdjustedThreshold(index,delta,snapshot.metricUnits));}
             public boolean enabled(){return index==3?current.wheelEnabled:index>=4?current.ventEnabled:true;}
+            public boolean canStep(int delta){return CabinDisplay.canStep(current,index,delta,snapshot.metricUnits);}
         });
     }
     private void info(LinearLayout parent,String title,final Value value) {
@@ -235,23 +238,25 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
     private String occupancy() {
         return !snapshot.passengerPresence.available?"Unknown":snapshot.passengerPresence.occupied?"Occupied":"Empty";
     }
-    private String seat(String name) {
-        Map<String,String> r=snapshot.readings;
-        String combined=r.get("seat_state."+name);
-        try { int raw=Integer.parseInt(combined);
-            if(raw==2)return "Off";
-            if(raw>=3&&raw<=5)return "Ventilation  "+bars(raw-2);
-            if(raw>=6&&raw<=8)return "Heating  "+bars(raw-5);
-        } catch(Exception ignored){}
-        String heat=r.get("seat_heat."+name),vent=r.get("seat_vent."+name);
-        try {int level=Integer.parseInt(heat);if(level>0&&level<=3)return "Heating  "+bars(level);}catch(Exception ignored){}
-        try {int level=Integer.parseInt(vent);if(level>0&&level<=3)return "Ventilation  "+bars(level);}catch(Exception ignored){}
-        return "0".equals(heat)&&("0".equals(vent)||name.startsWith("rear_")||!snapshot.seatCaps.isFrontVentSupported())?"Off":"Unknown";
+    private String wheel(){return CabinDisplay.wheel(snapshot.readings).label(true);}
+    private KiaControls.DeviceTile tile(LinearLayout parent,String title,final String key,final boolean wheel,final boolean rear) {
+        final KiaControls.DeviceTile tile=new KiaControls.DeviceTile(k,title,wheel);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
+        lp.setMargins(d(2),0,d(2),0);
+        parent.addView(tile,lp);
+        bind(new Runnable(){public void run(){
+            boolean vent=!rear&&snapshot.seatCaps.isFrontVentSupported();
+            CabinDisplay state=wheel?CabinDisplay.wheel(snapshot.readings):CabinDisplay.seat(snapshot.readings,key,vent);
+            tile.bind(state,"passenger".equals(key)?occupancy():null);
+            tile.setVisibility(rear&&("rear_left".equals(key)?!snapshot.seatCaps.isRearLeftHeatSupported():
+                    !snapshot.seatCaps.isRearRightHeatSupported())?View.GONE:View.VISIBLE);
+        }});
+        return tile;
     }
-    private static String bars(int level){return level==1?"▮▯▯":level==2?"▮▮▯":"▮▮▮";}
-    private String wheel(){String w=snapshot.readings.get("wheel_heat");return "1".equals(w)?"On":"0".equals(w)?"Off":"Unknown";}
     private void policyRow(LinearLayout parent,String title,final int which) {
-        final LinearLayout r=setting(parent,title,null);
+        final LinearLayout group=column();
+        parent.addView(group,new LinearLayout.LayoutParams(-1,-2));
+        final LinearLayout r=setting(group,title,null);
         final TextView[] choices=new TextView[3];
         for(int i=0;i<3;i++){
             final String selected=POLICIES[i];
@@ -263,7 +268,7 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         bind(new Runnable(){public void run(){
             String policy=which==0?current.passengerPolicy:which==1?current.rearLeftPolicy:current.rearRightPolicy;
             for(int i=0;i<3;i++){boolean active=POLICIES[i].equals(policy);choices[i].setBackground(k.press(active?k.selected:k.panel,true));choices[i].setTextColor(active?k.accent:k.secondary);}
-            r.setVisibility(which==1&&!snapshot.seatCaps.isRearLeftHeatSupported()||which==2&&!snapshot.seatCaps.isRearRightHeatSupported()?View.GONE:View.VISIBLE);
+            group.setVisibility(which==1&&!snapshot.seatCaps.isRearLeftHeatSupported()||which==2&&!snapshot.seatCaps.isRearRightHeatSupported()?View.GONE:View.VISIBLE);
         }});
     }
     private void populate(LinearLayout parent,int index) {
@@ -271,9 +276,17 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
         case 0:
             final TextView temp=k.label("",30,k.text);parent.addView(temp,new LinearLayout.LayoutParams(-1,d(41)));
             bind(new Runnable(){public void run(){temp.setText("Outside  "+ambient());}});
-            info(parent,"Driver seat",new Value(){public String get(){return seat("driver");}});
-            info(parent,"Passenger seat",new Value(){public String get(){return seat("passenger")+" · "+occupancy();}});
-            info(parent,"Steering wheel",new Value(){public String get(){return wheel();}});
+            LinearLayout front=row();
+            tile(front,"Driver","driver",false,false);
+            tile(front,"Passenger","passenger",false,false);
+            tile(front,"Steering wheel","wheel",true,false);
+            parent.addView(front,new LinearLayout.LayoutParams(-1,-2));
+            final LinearLayout rear=row();
+            tile(rear,"Rear left","rear_left",false,true);
+            tile(rear,"Rear right","rear_right",false,true);
+            parent.addView(rear,new LinearLayout.LayoutParams(-1,-2));
+            bind(new Runnable(){public void run(){rear.setVisibility(snapshot.seatCaps.isRearLeftHeatSupported()
+                    ||snapshot.seatCaps.isRearRightHeatSupported()?View.VISIBLE:View.GONE);}});
             final ComfortWidgets.SpectrumBarView spectrum=new ComfortWidgets.SpectrumBarView(this);
             parent.addView(spectrum,new LinearLayout.LayoutParams(-1,-2));
             bind(new Runnable(){public void run(){spectrum.update(current,ComfortPolicy.readAmbientF(snapshot.readings),
@@ -312,7 +325,7 @@ public final class MainActivity extends Activity implements ComfortEngine.Listen
             break;
         case 5:
             toggle(parent,"Temperature watchdog","Reevaluate when the outside temperature changes",new Toggle(){public boolean value(){return current.watchdogEnabled;}public void change(boolean v){save(current.withWatchdog(v,current.watchdogMinutes));}});
-            stepper(parent,"Check interval","1–10 minutes",new NumberModel(){public String value(){return current.watchdogMinutes+" min";}public void step(int delta){save(current.withWatchdog(current.watchdogEnabled,current.watchdogMinutes+delta));}public boolean enabled(){return current.watchdogEnabled;}});
+            stepper(parent,"Check interval","1–10 minutes",new NumberModel(){public String value(){return current.watchdogMinutes+" min";}public void step(int delta){save(current.withWatchdog(current.watchdogEnabled,current.watchdogMinutes+delta));}public boolean enabled(){return current.watchdogEnabled;}public boolean canStep(int delta){return current.watchdogMinutes+delta>=1&&current.watchdogMinutes+delta<=10;}});
             info(parent,"Manual adjustments",new Value(){public String get(){return "Preserved when observed";}});
             parent.addView(button("Reset temperature thresholds",new View.OnClickListener(){public void onClick(View v){save(current.withDefaultThresholds());}}),new LinearLayout.LayoutParams(-1,d(38)));
             break;
