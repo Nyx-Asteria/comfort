@@ -816,6 +816,60 @@ public final class ComfortPolicy {
         return join(descriptions);
     }
 
+    /** Initial-only bounded recovery queue. One initial round plus at most five later rounds.
+     * The existing worker owns dispatch; no timer or separate vehicle polling is introduced.
+     */
+    public static final class InitialRecovery {
+        public static final long WINDOW_MS = 120000L;
+        public static final long INTERVAL_MS = 15000L;
+        private long generation;
+        private long deadline;
+        private long next;
+        private int rounds;
+        private ComfortConfig config;
+        private boolean metric;
+        private List<Action> pending = Collections.emptyList();
+
+        public synchronized long begin(long now, ComfortConfig cfg, boolean metric) {
+            reset();
+            config = cfg;
+            this.metric = metric;
+            deadline = now + WINDOW_MS;
+            next = now + INTERVAL_MS;
+            rounds = 5;
+            return generation;
+        }
+        public synchronized void update(long token, List<Action> remaining) {
+            if (token == generation && config != null) pending = new ArrayList<Action>(remaining);
+        }
+        public synchronized boolean current(long token) {
+            return token == generation && config != null;
+        }
+        public synchronized boolean isPending() { return !pending.isEmpty(); }
+        public synchronized long token() { return generation; }
+
+        public synchronized List<Action> take(long now, ComfortConfig cfg, boolean metric, boolean active) {
+            if (config == null) return Collections.emptyList();
+            if (!active || cfg != config || metric != this.metric || !cfg.climateEnabled
+                    || now >= deadline || rounds == 0) {
+                reset();
+                return Collections.emptyList();
+            }
+            if (pending.isEmpty() || now < next) return Collections.emptyList();
+            List<Action> due = new ArrayList<Action>(pending);
+            pending = Collections.emptyList();
+            --rounds;
+            next = now + INTERVAL_MS;
+            return due;
+        }
+        public synchronized void reset() {
+            generation++;
+            config = null;
+            pending = Collections.emptyList();
+            rounds = 0;
+        }
+    }
+
     public enum CommandDisposition { SEND, SATISFIED, PRESERVE, DEFER }
 
     /**

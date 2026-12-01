@@ -183,6 +183,7 @@ public final class ComfortEngine {
     private final List<Listener> listeners = new ArrayList<Listener>();
     private final ComfortPolicy.DriveTracker driveTracker = new ComfortPolicy.DriveTracker();
     private final ComfortPolicy.TemperatureWatchdog temperatureWatchdog = new ComfortPolicy.TemperatureWatchdog();
+    private final ComfortPolicy.InitialRecovery initialRecovery = new ComfortPolicy.InitialRecovery();
     private final ComfortPolicy.ClimateAdjustmentTracker adjustmentTracker =
             new ComfortPolicy.ClimateAdjustmentTracker();
     private final ComfortPolicy.PassengerBoardingTracker boardingTracker =
@@ -473,6 +474,7 @@ public final class ComfortEngine {
         mobisAwake = false;
         adjustmentTracker.reset();
         temperatureWatchdog.reset();
+        initialRecovery.reset();
         driveTracker.onPowerOff();
         boardingTracker.reset();
         welcomeTracker.onScreenOff();
@@ -788,17 +790,27 @@ public final class ComfortEngine {
                 boolean startSession = driveTracker.shouldTrigger(v, interactive, cabin.ignOn);
                 if (!driveTracker.isCompleted()) {
                     temperatureWatchdog.reset();
+                    initialRecovery.reset();
                     if (!startSession) boardingTracker.reset();
                 }
 
                 if (manualClimate || (config.climateEnabled && startSession)) {
+                    initialRecovery.reset();
                     showingAccStandbyNote = false;
                     runClimateSequence(api, manualClimate);
                 } else if (boardingTracker.shouldTriggerLateBoarding(
                         config, v, interactive, cabin.ignOn, presence)) {
                     runPassengerBoardingSequence(api, v, presence);
                 } else if (driveTracker.isCompleted()) {
-                    runTemperatureWatchdog(api, v, cabin, interactive);
+                    boolean active = ComfortPolicy.isActiveClimateSession(v, interactive, cabin.ignOn);
+                    long recoveryToken = initialRecovery.token();
+                    List<ComfortPolicy.Action> due = initialRecovery.take(SystemClock.elapsedRealtime(),
+                            config, isMetricUnits(), active);
+                    if (!due.isEmpty()) {
+                        runInitialRecovery(api, due, recoveryToken, v, cabin);
+                    } else if (!initialRecovery.isPending()) {
+                        runTemperatureWatchdog(api, v, cabin, interactive);
+                    }
                 } else if (config.climateEnabled
                         && !driveTracker.isCompleted()
                         && ComfortPolicy.isPluggedInAccStandby(v, interactive, cabin.ignOn)) {
@@ -1043,7 +1055,14 @@ public final class ComfortEngine {
         }
 
         boolean passengerAlreadyActive = ComfortPolicy.isSeatAlreadyActive(v, "passenger");
-        boolean appliedAll = executeActionsWithRetry(api, plan.actions, manual);
+        boolean appliedAll;
+        if (manual) {
+            appliedAll = executeActionsWithRetry(api, plan.actions, true);
+        } else {
+            long token = initialRecovery.begin(SystemClock.elapsedRealtime(), evaluatedConfig, evaluatedMetric);
+            appliedAll = executeActionsWithRetry(api, plan.actions, false, token);
+            if (!initialRecovery.current(token)) return; // power-off cancelled this batch
+        }
         driveTracker.markCompleted();
         boardingTracker.onSessionClimateEvaluated(config, presence, passengerAlreadyActive);
         lastClimateStatus = stamp(plan.summary + (appliedAll ? "" : " (partial)"));
@@ -1073,6 +1092,35 @@ public final class ComfortEngine {
         if (config.toastOnApply) {
             HmgApi.toast(appContext, "Comfort: " + plan.summary);
         }
+    }
+
+    private void runInitialRecovery(HmgApi api, List<ComfortPolicy.Action> due, long token,
+            Map<String, String> readings, OccupantSignalProbe.CabinState cabin) throws IOException {
+        if (!initialRecovery.current(token)) return;
+        // Do not resurrect a stale initial target after the temperature band or occupancy changed.
+        // Recheck against the current policy, allowing the existing rear two-step fallback.
+        if (Float.isNaN(isMetricUnits() ? ComfortPolicy.readAmbientC(readings)
+                : ComfortPolicy.readAmbientF(readings))) {
+            initialRecovery.update(token, due);
+            return;
+        }
+        ComfortPolicy.Plan current = ComfortPolicy.evaluateClimate(
+                config, readings, cabin.passenger, seatCaps, isMetricUnits());
+        List<ComfortPolicy.Action> stillEligible = new ArrayList<ComfortPolicy.Action>();
+        for (ComfortPolicy.Action action : due) {
+            for (ComfortPolicy.Action target : current.actions) {
+                if (action.command.equals(target.command) && action.target.equals(target.target)
+                        && (action.level.equals(target.level)
+                        || (action.target.startsWith("rear_") && "low".equals(action.level)
+                                && "medium".equals(target.level)))) {
+                    stillEligible.add(action);
+                    break;
+                }
+            }
+        }
+        if (stillEligible.isEmpty()) return;
+        boolean applied = executeActionsWithRetry(api, stillEligible, false, token);
+        Log.i(TAG, "[hmgapi-comfort] initial recovery " + (applied ? "resolved" : "partial"));
     }
 
     private void runTemperatureWatchdog(HmgApi api, Map<String, String> readings,
@@ -1105,11 +1153,18 @@ public final class ComfortEngine {
 
     private boolean executeActionsWithRetry(HmgApi api, List<ComfortPolicy.Action> actions,
             boolean explicitManualCheck) throws IOException {
+        return executeActionsWithRetry(api, actions, explicitManualCheck, -1L);
+    }
+
+    private boolean executeActionsWithRetry(HmgApi api, List<ComfortPolicy.Action> actions,
+            boolean explicitManualCheck, long recoveryToken) throws IOException {
+        boolean singleRound = recoveryToken >= 0L;
         List<ComfortPolicy.Action> pending = new ArrayList<ComfortPolicy.Action>(actions);
         boolean hadPermanentRefusal = false;
         int ownerWaits = 0;
         ComfortConfig plannedConfig = config;
-        for (int attempt = 0; attempt < 6 && !pending.isEmpty() && running; ) {
+        for (int attempt = 0; attempt < (singleRound ? 1 : 6) && !pending.isEmpty() && running; ) {
+            if (singleRound && !initialRecovery.current(recoveryToken)) return false;
             if (config.welcomeDismiss
                     && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), config.welcomeDelayMs)) {
                 handleWelcome(api, false);
@@ -1125,7 +1180,8 @@ public final class ComfortEngine {
                 sleepQuietly(2000);
                 continue;
             }
-            if (!running || config != plannedConfig || !ComfortPolicy.isActiveClimateSession(
+            if (!running || config != plannedConfig || (singleRound && !initialRecovery.current(recoveryToken))
+                    || !ComfortPolicy.isActiveClimateSession(
                     lastReadings, isScreenInteractive(preflight), preflight.ignOn)) {
                 Log.i(TAG, "[hmgapi-comfort] command round cancelled (session or config changed)");
                 return false;
@@ -1133,7 +1189,7 @@ public final class ComfortEngine {
             boolean waitingOwner = false;
             List<ComfortPolicy.Action> candidates = new ArrayList<ComfortPolicy.Action>();
             for (ComfortPolicy.Action act : pending) {
-                if (!running || config != plannedConfig) return false;
+                if (!running || config != plannedConfig || (singleRound && !initialRecovery.current(recoveryToken))) return false;
                 if (!explicitManualCheck && adjustmentTracker.isHeld(act)) {
                     Log.i(TAG, "[hmgapi-comfort] preserving observed adjustment: " + act);
                     continue;
@@ -1193,10 +1249,11 @@ public final class ComfortEngine {
             }
 
             if (candidates.isEmpty()) {
+                if (singleRound) initialRecovery.update(recoveryToken, candidates);
                 return !hadPermanentRefusal;
             }
 
-            if (waitingOwner && ownerWaits < 6) {
+            if (waitingOwner && ownerWaits < 6 && !singleRound) {
                 ownerWaits++;
                 lastClimateStatus = stamp("Waiting for owner command approval on screen...");
                 notifyListeners();
@@ -1227,6 +1284,7 @@ public final class ComfortEngine {
                 pending = candidates;
             }
         }
+        if (singleRound && running && config == plannedConfig) initialRecovery.update(recoveryToken, pending);
         return pending.isEmpty() && !hadPermanentRefusal;
     }
 

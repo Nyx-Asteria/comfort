@@ -1023,6 +1023,35 @@ public final class ComfortPolicyTest {
         check("neutral band never issues off", "", actions(ComfortPolicy.evaluateWatchdog(wc, t60, soloEmpty, null, false, 20f).actions));
         check("active opposite mode preserved", "", actions(ComfortPolicy.evaluateWatchdog(wc,
                 state("outside_temp_f", "49", "seat_state.driver", "4"), soloEmpty, null, false, 60f).actions));
+        // Initial command recovery is independent of the optional temperature watchdog.
+        ComfortPolicy.InitialRecovery recovery = new ComfortPolicy.InitialRecovery();
+        long recoveryGeneration = recovery.begin(1000L, def, false);
+        List<ComfortPolicy.Action> unresolved = java.util.Collections.singletonList(driverHigh);
+        recovery.update(recoveryGeneration, unresolved);
+        check("startup recovery queues only unresolved actions", true, recovery.isPending());
+        check("startup recovery does not run before interval", 0, recovery.take(15999L, def, false, true).size());
+        check("startup recovery works with watchdog disabled", 1, recovery.take(16000L, def, false, true).size());
+        check("recovery dequeue prevents duplicate dispatch", 0, recovery.take(16000L, def, false, true).size());
+        for (int n = 2; n <= 5; n++) {
+            recovery.update(recoveryGeneration, unresolved);
+            check("recovery round " + n, 1, recovery.take(1000L + n * 15000L, def, false, true).size());
+        }
+        recovery.update(recoveryGeneration, unresolved);
+        check("sixth recovery round is not allowed", 0, recovery.take(91000L, def, false, true).size());
+        long expired = recovery.begin(1000L, def, false);
+        recovery.update(expired, unresolved);
+        check("recovery expires at two minutes", 0, recovery.take(121000L, def, false, true).size());
+        long cancelled = recovery.begin(1000L, def, false);
+        recovery.update(cancelled, unresolved);
+        check("inactive cabin cancels recovery", 0, recovery.take(16000L, def, false, false).size());
+        recovery.update(cancelled, unresolved);
+        check("old generation cannot resurrect cancelled recovery", false, recovery.isPending());
+        long changedCfg = recovery.begin(1000L, def, false);
+        recovery.update(changedCfg, unresolved);
+        check("settings replacement cancels recovery", 0, recovery.take(16000L, def.withWheelEnabled(false), false, true).size());
+        long changedUnit = recovery.begin(1000L, def, false);
+        recovery.update(changedUnit, unresolved);
+        check("unit change cancels recovery", 0, recovery.take(16000L, def, true, true).size());
         System.exit(fail);
     }
 }
