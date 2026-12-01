@@ -182,6 +182,8 @@ public final class ComfortEngine {
     private final Context appContext;
     private final List<Listener> listeners = new ArrayList<Listener>();
     private final ComfortPolicy.DriveTracker driveTracker = new ComfortPolicy.DriveTracker();
+    private final ComfortPolicy.ClimateAdjustmentTracker adjustmentTracker =
+            new ComfortPolicy.ClimateAdjustmentTracker();
     private final ComfortPolicy.PassengerBoardingTracker boardingTracker =
             new ComfortPolicy.PassengerBoardingTracker();
     private final ComfortPolicy.WelcomeTracker welcomeTracker =
@@ -468,6 +470,7 @@ public final class ComfortEngine {
 
     public void onVehiclePowerOff() {
         mobisAwake = false;
+        adjustmentTracker.reset();
         driveTracker.onPowerOff();
         boardingTracker.reset();
         welcomeTracker.onScreenOff();
@@ -544,6 +547,11 @@ public final class ComfortEngine {
         lastReadings = merged;
         lastCabinState = cabin;
         lastPassengerPresence = cabin.passenger;
+        boolean active = ComfortPolicy.isActiveClimateSession(merged, isScreenInteractive(cabin), cabin.ignOn)
+                || (driveTracker.isCompleted() && cabin.ignOn == 1);
+        for (String device : adjustmentTracker.observe(merged, active, cabin.ignOn)) {
+            Log.i(TAG, "[hmgapi-comfort] observed climate adjustment; holding " + device);
+        }
         return cabin;
     }
 
@@ -1027,7 +1035,7 @@ public final class ComfortEngine {
         }
 
         boolean passengerAlreadyActive = ComfortPolicy.isSeatAlreadyActive(v, "passenger");
-        boolean appliedAll = executeActionsWithRetry(api, plan.actions);
+        boolean appliedAll = executeActionsWithRetry(api, plan.actions, manual);
         driveTracker.markCompleted();
         boardingTracker.onSessionClimateEvaluated(config, presence, passengerAlreadyActive);
         lastClimateStatus = stamp(plan.summary + (appliedAll ? "" : " (partial)"));
@@ -1051,7 +1059,7 @@ public final class ComfortEngine {
             Log.i(TAG, "[hmgapi-comfort] " + plan.summary);
             return;
         }
-        boolean appliedAll = executeActionsWithRetry(api, plan.actions);
+        boolean appliedAll = executeActionsWithRetry(api, plan.actions, false);
         lastClimateStatus = stamp(plan.summary + (appliedAll ? "" : " (partial)"));
         Log.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
         if (config.toastOnApply) {
@@ -1059,7 +1067,8 @@ public final class ComfortEngine {
         }
     }
 
-    private boolean executeActionsWithRetry(HmgApi api, List<ComfortPolicy.Action> actions) throws IOException {
+    private boolean executeActionsWithRetry(HmgApi api, List<ComfortPolicy.Action> actions,
+            boolean explicitManualCheck) throws IOException {
         List<ComfortPolicy.Action> pending = new ArrayList<ComfortPolicy.Action>(actions);
         boolean hadPermanentRefusal = false;
         int ownerWaits = 0;
@@ -1089,6 +1098,10 @@ public final class ComfortEngine {
             List<ComfortPolicy.Action> candidates = new ArrayList<ComfortPolicy.Action>();
             for (ComfortPolicy.Action act : pending) {
                 if (!running || config != plannedConfig) return false;
+                if (!explicitManualCheck && adjustmentTracker.isHeld(act)) {
+                    Log.i(TAG, "[hmgapi-comfort] preserving observed adjustment: " + act);
+                    continue;
+                }
                 ComfortPolicy.CommandDisposition disposition = ComfortPolicy.commandDisposition(
                         act, lastReadings, config, preflight.passenger, seatCaps);
                 if (disposition == ComfortPolicy.CommandDisposition.SATISFIED) continue;
@@ -1162,6 +1175,7 @@ public final class ComfortEngine {
                 Map<String, String> check = lastReadings;
                 List<ComfortPolicy.Action> retry = new ArrayList<ComfortPolicy.Action>();
                 for (ComfortPolicy.Action act : candidates) {
+                    if (!explicitManualCheck && adjustmentTracker.isHeld(act)) continue;
                     ComfortPolicy.CommandDisposition disposition = ComfortPolicy.commandDisposition(
                             act, check, config, lastPassengerPresence, seatCaps);
                     if (disposition == ComfortPolicy.CommandDisposition.SEND

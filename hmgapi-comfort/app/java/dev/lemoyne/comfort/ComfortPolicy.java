@@ -641,6 +641,75 @@ public final class ComfortPolicy {
         return false;
     }
 
+    /**
+     * Per-device observed adjustment holds. This does not claim command-source attribution:
+     * a valid active-to-off/other-level/other-mode transition may be manual, OEM or external.
+     * All are conservatively preserved. Off-to-active is never a hold (Comfort's positive
+     * command may have just completed). Missing/invalid samples do not replace the baseline.
+     */
+    public static final class ClimateAdjustmentTracker {
+        private static final String[] DEVICES = {
+                "driver", "passenger", "rear_left", "rear_right", "wheel"
+        };
+        private final Map<String, Integer> previous = new LinkedHashMap<String, Integer>();
+        private final Map<String, Boolean> held = new LinkedHashMap<String, Boolean>();
+        private int offTicks;
+
+        public synchronized List<String> observe(Map<String, String> readings,
+                boolean activeSession, int ignOn) {
+            List<String> newlyHeld = new ArrayList<String>();
+            String hv = readings == null ? null : readings.get("hv.ready");
+            boolean confirmedOff = !"1".equals(hv) && (ignOn == 0
+                    || (ignOn != 1 && "0".equals(hv) && !isBcmSeatClimateReady(readings)));
+            if (confirmedOff) {
+                if (++offTicks >= 2) reset();
+                return newlyHeld;
+            }
+            offTicks = 0;
+            if (!activeSession || readings == null) return newlyHeld;
+            for (String device : DEVICES) {
+                int value = observedState(device, readings);
+                if (value < 0) continue;
+                Integer last = previous.put(device, Integer.valueOf(value));
+                if (last != null && last.intValue() > 0 && last.intValue() != value
+                        && !Boolean.TRUE.equals(held.get(device))) {
+                    held.put(device, Boolean.TRUE);
+                    newlyHeld.add(device);
+                }
+            }
+            return newlyHeld;
+        }
+
+        private static int observedState(String device, Map<String, String> readings) {
+            if ("wheel".equals(device)) {
+                String raw = readings.get("wheel_heat");
+                return "0".equals(raw) ? 0 : ("1".equals(raw) ? 1 : -1);
+            }
+            // Track only the canonical combined BCM state; do not infer transitions from
+            // individual heat/vent fallbacks with potentially different cache ages.
+            String raw = readings.get("seat_state." + device);
+            if (raw == null) return -1;
+            try {
+                int value = Integer.parseInt(raw.trim());
+                return value >= 2 && value <= 8 ? value - 2 : -1;
+            } catch (NumberFormatException ignored) {
+                return -1;
+            }
+        }
+
+        public synchronized boolean isHeld(Action action) {
+            if (action == null) return false;
+            String device = "wheel_heat".equals(action.command) ? "wheel" : action.target;
+            return Boolean.TRUE.equals(held.get(device));
+        }
+
+        public synchronized void reset() {
+            previous.clear();
+            held.clear();
+            offTicks = 0;
+        }
+    }
+
     public enum CommandDisposition { SEND, SATISFIED, PRESERVE, DEFER }
 
     /**

@@ -233,6 +233,39 @@ public final class ComfortPolicyTest {
                 ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired,
                         OccupantSignalProbe.PassengerPresence.fromRaw(2, 2, 0, 0), null));
 
+        // Observed adjustment holds survive unknown telemetry and are isolated per device.
+        ComfortPolicy.ClimateAdjustmentTracker adjustments = new ComfortPolicy.ClimateAdjustmentTracker();
+        adjustments.observe(state("wheel_heat", "0", "seat_state.driver", "2", "seat_state.passenger", "2"), true, 1);
+        check("initial off does not imply manual hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("wheel_heat", "1", "seat_state.driver", "8", "seat_state.passenger", "6"), true, 1);
+        check("off-to-on command feedback does not imply hold", false, adjustments.isHeld(driverHigh));
+        check("wheel activation alone does not imply hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("wheel_heat", "-", "seat_state.driver", "15"), true, 1);
+        check("unknown telemetry does not hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("wheel_heat", "0", "seat_state.driver", "4", "seat_state.passenger", "6"), true, 1);
+        check("observed wheel off creates hold", true, adjustments.isHeld(wheelOn));
+        check("observed driver mode change creates heat hold", true, adjustments.isHeld(driverHigh));
+        check("same driver hold also covers ventilation", true, adjustments.isHeld(driverVent));
+        check("driver/wheel holds do not affect passenger", false, adjustments.isHeld(passengerHigh));
+        adjustments.observe(state("seat_state.passenger", "7"), true, 1);
+        check("observed level change creates passenger hold", true, adjustments.isHeld(passengerHigh));
+        adjustments.observe(state("wheel_heat", "1"), true, 1);
+        check("later activation does not clear drive hold", true, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("hv.ready", "-"), false, 0);
+        adjustments.observe(state("hv.ready", "-"), false, -1);
+        adjustments.observe(state("hv.ready", "-"), false, 0);
+        check("interrupted power loss does not clear hold", true, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("hv.ready", "-"), false, 0);
+        check("two confirmed off samples clear hold", false, adjustments.isHeld(wheelOn));
+        check("new drive clears other device holds", false, adjustments.isHeld(driverVent));
+        adjustments.observe(state("wheel_heat", "1"), true, 1);
+        adjustments.observe(state("wheel_heat", "0"), true, 1);
+        adjustments.reset();
+        check("explicit poweroff clears hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("seat_heat.driver", "3"), true, 1);
+        adjustments.observe(state("seat_heat.driver", "0"), true, 1);
+        check("separate uncorrelated level fallback does not infer change", false, adjustments.isHeld(driverHigh));
+
         // 10. Cold-boot transient vs permanent refusals & confirmed out-of-Park guard
         check("transient: vehicle service isn't running", false,
                 ComfortPolicy.isPermanentCommandRefusal("the vehicle service isn't running (yet)"));
