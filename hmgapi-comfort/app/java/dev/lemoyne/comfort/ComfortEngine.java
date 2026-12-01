@@ -1063,14 +1063,43 @@ public final class ComfortEngine {
         List<ComfortPolicy.Action> pending = new ArrayList<ComfortPolicy.Action>(actions);
         boolean hadPermanentRefusal = false;
         int ownerWaits = 0;
+        ComfortConfig plannedConfig = config;
         for (int attempt = 0; attempt < 6 && !pending.isEmpty() && running; ) {
             if (config.welcomeDismiss
                     && welcomeTracker.readyToDismiss(SystemClock.elapsedRealtime(), config.welcomeDelayMs)) {
                 handleWelcome(api, false);
             }
+            // Re-read before each round, not only after sending. Never resend against a stale
+            // previous round when telemetry failed or another controller has changed the mode.
+            OccupantSignalProbe.CabinState preflight;
+            try {
+                preflight = readMergedTelemetry(api);
+            } catch (IOException e) {
+                Log.w(TAG, "[hmgapi-comfort] command preflight read failed: " + e);
+                attempt++;
+                sleepQuietly(2000);
+                continue;
+            }
+            if (!running || config != plannedConfig || !ComfortPolicy.isActiveClimateSession(
+                    lastReadings, isScreenInteractive(preflight), preflight.ignOn)) {
+                Log.i(TAG, "[hmgapi-comfort] command round cancelled (session or config changed)");
+                return false;
+            }
             boolean waitingOwner = false;
             List<ComfortPolicy.Action> candidates = new ArrayList<ComfortPolicy.Action>();
             for (ComfortPolicy.Action act : pending) {
+                if (!running || config != plannedConfig) return false;
+                ComfortPolicy.CommandDisposition disposition = ComfortPolicy.commandDisposition(
+                        act, lastReadings, config, preflight.passenger, seatCaps);
+                if (disposition == ComfortPolicy.CommandDisposition.SATISFIED) continue;
+                if (disposition == ComfortPolicy.CommandDisposition.PRESERVE) {
+                    Log.i(TAG, "[hmgapi-comfort] preserving current state: " + act);
+                    continue;
+                }
+                if (disposition == ComfortPolicy.CommandDisposition.DEFER) {
+                    candidates.add(act);
+                    continue;
+                }
                 ComfortPolicy.Action actual = act;
                 try {
                     api.command(act.command, act.args());
@@ -1115,7 +1144,7 @@ public final class ComfortEngine {
             }
 
             if (candidates.isEmpty()) {
-                return false;
+                return !hadPermanentRefusal;
             }
 
             if (waitingOwner && ownerWaits < 6) {
@@ -1133,8 +1162,13 @@ public final class ComfortEngine {
                 Map<String, String> check = lastReadings;
                 List<ComfortPolicy.Action> retry = new ArrayList<ComfortPolicy.Action>();
                 for (ComfortPolicy.Action act : candidates) {
-                    if (!ComfortPolicy.isActionConfirmed(act, check)) {
+                    ComfortPolicy.CommandDisposition disposition = ComfortPolicy.commandDisposition(
+                            act, check, config, lastPassengerPresence, seatCaps);
+                    if (disposition == ComfortPolicy.CommandDisposition.SEND
+                            || disposition == ComfortPolicy.CommandDisposition.DEFER) {
                         retry.add(act);
+                    } else if (disposition == ComfortPolicy.CommandDisposition.PRESERVE) {
+                        Log.i(TAG, "[hmgapi-comfort] verification preserving current state: " + act);
                     }
                 }
                 pending = retry;

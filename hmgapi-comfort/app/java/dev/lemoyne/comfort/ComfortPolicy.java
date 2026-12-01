@@ -641,6 +641,62 @@ public final class ComfortPolicy {
         return false;
     }
 
+    public enum CommandDisposition { SEND, SATISFIED, PRESERVE, DEFER }
+
+    /**
+     * Conservative preflight for positive startup/boarding commands. Existing activation of either
+     * mode wins over an automatic request; unknown state never authorizes a write.
+     * This is not attribution of manual input: a change between samples may remain invisible.
+     */
+    public static CommandDisposition commandDisposition(
+            Action act, Map<String, String> readings, ComfortConfig cfg,
+            OccupantSignalProbe.PassengerPresence presence,
+            OccupantSignalProbe.SeatCapabilities caps) {
+        if (act == null || cfg == null || !cfg.climateEnabled) return CommandDisposition.PRESERVE;
+        if ("wheel_heat".equals(act.command)) {
+            if (!cfg.wheelEnabled || !"on".equals(act.target)) return CommandDisposition.PRESERVE;
+            String wheel = readings == null ? null : readings.get("wheel_heat");
+            if ("1".equals(wheel)) return CommandDisposition.SATISFIED;
+            return "0".equals(wheel) ? CommandDisposition.SEND : CommandDisposition.DEFER;
+        }
+        boolean heat = "seat_heat".equals(act.command);
+        boolean vent = "seat_vent".equals(act.command);
+        if (!heat && !vent) return CommandDisposition.PRESERVE;
+        if (vent && (!cfg.ventEnabled || (caps != null && !caps.isFrontVentSupported())))
+            return CommandDisposition.PRESERVE;
+        if ("passenger".equals(act.target)) {
+            if (ComfortConfig.POLICY_OFF.equals(cfg.passengerPolicy)) return CommandDisposition.PRESERVE;
+            if (cfg.passengerAutoDetect) {
+                if (presence == null || !presence.available) return CommandDisposition.DEFER;
+                if (!presence.occupied) return CommandDisposition.PRESERVE;
+            }
+        }
+        if ("rear_left".equals(act.target) && (ComfortConfig.POLICY_OFF.equals(cfg.rearLeftPolicy)
+                || (caps != null && !caps.isRearLeftHeatSupported()))) return CommandDisposition.PRESERVE;
+        if ("rear_right".equals(act.target) && (ComfortConfig.POLICY_OFF.equals(cfg.rearRightPolicy)
+                || (caps != null && !caps.isRearRightHeatSupported()))) return CommandDisposition.PRESERVE;
+        if (readings == null) return CommandDisposition.DEFER;
+        // A valid combined BCM mode outranks possibly inconsistent separate level readings.
+        String raw = readings.get("seat_state." + act.target);
+        int st = -1;
+        try { if (raw != null) st = Integer.parseInt(raw.trim()); }
+        catch (NumberFormatException ignored) {}
+        if (st >= 3 && st <= 8) {
+            return (heat ? st >= 6 : st <= 5)
+                    ? CommandDisposition.SATISFIED : CommandDisposition.PRESERVE;
+        }
+        if (isActionConfirmed(act, readings)) return CommandDisposition.SATISFIED;
+        if (isSeatAlreadyActive(readings, act.target)) return CommandDisposition.PRESERVE;
+        if (st == 2) return CommandDisposition.SEND;
+        boolean rear = "rear_left".equals(act.target) || "rear_right".equals(act.target);
+        boolean heatOnly = rear || (caps != null && !caps.isFrontVentSupported());
+        if ("0".equals(readings.get("seat_heat." + act.target))
+                && (heatOnly || "0".equals(readings.get("seat_vent." + act.target)))) {
+            return CommandDisposition.SEND;
+        }
+        return CommandDisposition.DEFER;
+    }
+
     /**
      * True only when a command refusal is permanent (owner denied permission or seat lacks hardware);
      * false for cold-boot/IPC transient errors ("vehicle service isn't running", "car's service failed",

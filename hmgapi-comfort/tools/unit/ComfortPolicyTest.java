@@ -198,6 +198,41 @@ public final class ComfortPolicyTest {
         check("seat_vent unconfirmed on '2'", false, ComfortPolicy.isActionConfirmed(driverVent, state("seat_state.driver", "2")));
         check("seat_vent confirmed on BCM vent state ('4')", true, ComfortPolicy.isActionConfirmed(driverVent, state("seat_state.driver", "4")));
 
+        // Positive command preflight preserves other controllers and requires known off.
+        check("preflight active heat at any level is satisfied", ComfortPolicy.CommandDisposition.SATISFIED,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "6"), def, null, null));
+        check("preflight conflicting ventilation is preserved even with stale heat level", ComfortPolicy.CommandDisposition.PRESERVE,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "4", "seat_heat.driver", "3"), def, null, null));
+        check("preflight conflicting heat is preserved", ComfortPolicy.CommandDisposition.PRESERVE,
+                ComfortPolicy.commandDisposition(driverVent, state("seat_state.driver", "8"), def, null, null));
+        check("preflight combined off permits heat", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "2"), def, null, null));
+        check("preflight unknown seat defers", ComfortPolicy.CommandDisposition.DEFER,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "15"), def, null, null));
+        check("preflight separate zero readings permit heat", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_heat.driver", "0", "seat_vent.driver", "0"), def, null, null));
+        check("preflight heating-only zero reading permits heat", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_heat.driver", "0"), def, null,
+                        new OccupantSignalProbe.SeatCapabilities(0, 0, 0)));
+        check("preflight binary wheel off permits on", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(wheelOn, state("wheel_heat", "0"), def, null, null));
+        check("preflight binary wheel on needs no write", ComfortPolicy.CommandDisposition.SATISFIED,
+                ComfortPolicy.commandDisposition(wheelOn, state("wheel_heat", "1"), def, null, null));
+        check("preflight unknown wheel defers", ComfortPolicy.CommandDisposition.DEFER,
+                ComfortPolicy.commandDisposition(wheelOn, state("wheel_heat", "-"), def, null, null));
+        ComfortPolicy.Action passengerHigh = new ComfortPolicy.Action("seat_heat", "passenger", "high");
+        ComfortConfig occupancyRequired = new ComfortConfig(
+                true, 800, true, 25, 38, 50, true, 45, ComfortConfig.POLICY_MATCH, true,
+                ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF, true, 75, 85, 95, false);
+        check("preflight passenger sensor lost defers", ComfortPolicy.CommandDisposition.DEFER,
+                ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired, null, null));
+        check("preflight passenger leaves cancels pending action", ComfortPolicy.CommandDisposition.PRESERVE,
+                ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired,
+                        OccupantSignalProbe.PassengerPresence.fromRaw(1, 1, 0, 0), null));
+        check("preflight confirmed passenger permits pending action", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired,
+                        OccupantSignalProbe.PassengerPresence.fromRaw(2, 2, 0, 0), null));
+
         // 10. Cold-boot transient vs permanent refusals & confirmed out-of-Park guard
         check("transient: vehicle service isn't running", false,
                 ComfortPolicy.isPermanentCommandRefusal("the vehicle service isn't running (yet)"));
