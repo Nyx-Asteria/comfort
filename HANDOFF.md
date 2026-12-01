@@ -1,3 +1,9 @@
+# Comfort 2.0.0 — watchdog interval requirements
+
+2026-12-01. Owner approves recurring temperature watchdog default check interval of five minutes, adjustable from one to ten minutes in one-minute increments. Supersedes earlier 30-second proposal. Persist and validate interval; reuse existing telemetry, skip unchanged temperature, do not conflate interval with initial command recovery window or manual override hold. Watchdog remains entirely optional (proposed default off). Previous specification checkpoint 3d6e149 CI 46722902152 passed. Documentation-only clarification; no runtime scheduler/settings implementation, no package/signing/companion changes. New CI pending. Next development task remains gasoline ignition/session and command arbitration audit.
+
+---
+
 # Comfort 2.0.0 — optional recurring temperature watchdog clarification
 
 2026-12-01. Owner clarifies watchdog is an optional recurring temperature reevaluation during the drive, equivalent to reevaluating startup climate policy only when reported ambient temperature changes. Separate this feature from bounded initial failed-command recovery and ordinary startup/late boarding. Reuse existing telemetry/worker; skip unchanged and no-op target bands; no repeating blocking startup sequence. Prefer preserving recent intentional per-device changes (wheel off, opposite seat mode, level changes). Proposed default off, 30 s check, conservative per-session hold; exact manual attribution, hold semantics and timing remain to validate. No new automatic off/mode-switch behavior approved. Previous occupancy checkpoint 9c854a9 CI 46721356413 passed. Documentation only; runtime watchdog not implemented, no version/signing/companion changes. Current CI pending. Next: gasoline ignition/session and command arbitration audit, then separate recovery/watchdog implementation.
