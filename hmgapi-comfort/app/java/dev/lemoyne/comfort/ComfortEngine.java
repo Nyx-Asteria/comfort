@@ -182,6 +182,7 @@ public final class ComfortEngine {
     private final Context appContext;
     private final List<Listener> listeners = new ArrayList<Listener>();
     private final ComfortPolicy.DriveTracker driveTracker = new ComfortPolicy.DriveTracker();
+    private final ComfortPolicy.TemperatureWatchdog temperatureWatchdog = new ComfortPolicy.TemperatureWatchdog();
     private final ComfortPolicy.ClimateAdjustmentTracker adjustmentTracker =
             new ComfortPolicy.ClimateAdjustmentTracker();
     private final ComfortPolicy.PassengerBoardingTracker boardingTracker =
@@ -471,6 +472,7 @@ public final class ComfortEngine {
     public void onVehiclePowerOff() {
         mobisAwake = false;
         adjustmentTracker.reset();
+        temperatureWatchdog.reset();
         driveTracker.onPowerOff();
         boardingTracker.reset();
         welcomeTracker.onScreenOff();
@@ -784,8 +786,9 @@ public final class ComfortEngine {
                 forceClimateRun = false;
                 boolean interactive = isScreenInteractive(cabin);
                 boolean startSession = driveTracker.shouldTrigger(v, interactive, cabin.ignOn);
-                if (!driveTracker.isCompleted() && !startSession) {
-                    boardingTracker.reset();
+                if (!driveTracker.isCompleted()) {
+                    temperatureWatchdog.reset();
+                    if (!startSession) boardingTracker.reset();
                 }
 
                 if (manualClimate || (config.climateEnabled && startSession)) {
@@ -794,6 +797,8 @@ public final class ComfortEngine {
                 } else if (boardingTracker.shouldTriggerLateBoarding(
                         config, v, interactive, cabin.ignOn, presence)) {
                     runPassengerBoardingSequence(api, v, presence);
+                } else if (driveTracker.isCompleted()) {
+                    runTemperatureWatchdog(api, v, cabin, interactive);
                 } else if (config.climateEnabled
                         && !driveTracker.isCompleted()
                         && ComfortPolicy.isPluggedInAccStandby(v, interactive, cabin.ignOn)) {
@@ -1023,8 +1028,11 @@ public final class ComfortEngine {
         lastPassengerPresence = presence;
 
         tempTimeoutRetries = 0;
+        ComfortConfig evaluatedConfig = config;
+        boolean evaluatedMetric = isMetricUnits();
         ComfortPolicy.Plan plan = ComfortPolicy.evaluateClimate(
-                config, v, presence, seatCaps, isMetricUnits());
+                evaluatedConfig, v, presence, seatCaps, evaluatedMetric);
+        temperatureWatchdog.seed(SystemClock.elapsedRealtime(), evaluatedConfig, evaluatedMetric, v);
         if (plan.actions.isEmpty()) {
             driveTracker.markCompleted();
             boardingTracker.onSessionClimateEvaluated(config, presence,
@@ -1065,6 +1073,34 @@ public final class ComfortEngine {
         if (config.toastOnApply) {
             HmgApi.toast(appContext, "Comfort: " + plan.summary);
         }
+    }
+
+    private void runTemperatureWatchdog(HmgApi api, Map<String, String> readings,
+            OccupantSignalProbe.CabinState cabin, boolean interactive) throws IOException {
+        ComfortConfig cfg = config;
+        boolean metric = isMetricUnits();
+        ComfortPolicy.TemperatureWatchdog.Check check = temperatureWatchdog.check(
+                SystemClock.elapsedRealtime(), cfg, metric, readings,
+                ComfortPolicy.isActiveClimateSession(readings, interactive, cabin.ignOn));
+        if (check == null) return;
+        if (!check.changed) {
+            Log.i(TAG, "[hmgapi-comfort] watchdog skipped (temperature unchanged)");
+            return;
+        }
+        ComfortPolicy.Plan plan = ComfortPolicy.evaluateWatchdog(
+                cfg, readings, cabin.passenger, seatCaps, metric, check.previousTemp);
+        List<ComfortPolicy.Action> eligible = new ArrayList<ComfortPolicy.Action>();
+        for (ComfortPolicy.Action act : plan.actions) {
+            if (!adjustmentTracker.isHeld(act)) eligible.add(act);
+        }
+        if (eligible.isEmpty()) {
+            Log.i(TAG, "[hmgapi-comfort] watchdog skipped (no changed eligible targets)");
+            return;
+        }
+        if (config != cfg || !config.watchdogEnabled || !running) return;
+        boolean applied = executeActionsWithRetry(api, eligible, false);
+        lastClimateStatus = stamp("Watchdog: " + plan.summary + (applied ? "" : " (partial)"));
+        Log.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
     }
 
     private boolean executeActionsWithRetry(HmgApi api, List<ComfortPolicy.Action> actions,
@@ -1214,6 +1250,8 @@ public final class ComfortEngine {
         int ventMedF = j.optInt("vent_med_f", d.ventMedF);
         int ventHighF = j.optInt("vent_high_f", d.ventHighF);
         boolean toastOnApply = j.optBoolean("toast_on_apply", d.toastOnApply);
+        boolean watchdogEnabled = j.optBoolean("watchdog_enabled", d.watchdogEnabled);
+        int watchdogMinutes = j.optInt("watchdog_minutes", d.watchdogMinutes);
         if (j.has("heat_high_c")) {
             return new ComfortConfig(
                     welcomeDismiss, welcomeDelayMs,
@@ -1229,7 +1267,8 @@ public final class ComfortEngine {
                     j.optInt("wheel_c", ComfortConfig.fToC(wheelF)),
                     j.optInt("vent_low_c", ComfortConfig.fToC(ventLowF)),
                     j.optInt("vent_med_c", ComfortConfig.fToC(ventMedF)),
-                    j.optInt("vent_high_c", ComfortConfig.fToC(ventHighF)));
+                    j.optInt("vent_high_c", ComfortConfig.fToC(ventHighF)))
+                    .withWatchdog(watchdogEnabled, watchdogMinutes);
         }
         return new ComfortConfig(
                 welcomeDismiss, welcomeDelayMs,
@@ -1238,7 +1277,7 @@ public final class ComfortEngine {
                 passengerPolicy, passengerAutoDetect,
                 rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF,
-                toastOnApply);
+                toastOnApply).withWatchdog(watchdogEnabled, watchdogMinutes);
     }
 
     public static JSONObject toJson(ComfortConfig c) throws JSONException {
@@ -1260,6 +1299,8 @@ public final class ComfortEngine {
         j.put("vent_med_f", c.ventMedF);
         j.put("vent_high_f", c.ventHighF);
         j.put("toast_on_apply", c.toastOnApply);
+        j.put("watchdog_enabled", c.watchdogEnabled);
+        j.put("watchdog_minutes", c.watchdogMinutes);
         j.put("heat_high_c", c.heatHighC);
         j.put("heat_med_c", c.heatMedC);
         j.put("heat_low_c", c.heatLowC);

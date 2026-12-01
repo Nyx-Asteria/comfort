@@ -717,6 +717,105 @@ public final class ComfortPolicy {
         }
     }
 
+    /** Optional recurring check driven by the existing worker's monotonic clock. */
+    public static final class TemperatureWatchdog {
+        private long lastCheck = -1L;
+        private float previous = Float.NaN;
+        private String signature;
+        private int minutes;
+        public static final class Check {
+            public final float previousTemp;
+            public final boolean changed;
+            Check(float previousTemp, boolean changed) {
+                this.previousTemp = previousTemp;
+                this.changed = changed;
+            }
+        }
+        private static String signature(ComfortConfig c, boolean metric) {
+            return metric + ":" + c.climateEnabled + ":" + c.wheelEnabled + ":" + c.ventEnabled
+                    + ":" + c.passengerPolicy + ":" + c.passengerAutoDetect
+                    + ":" + c.rearLeftPolicy + ":" + c.rearRightPolicy
+                    + ":" + (metric ? c.heatHighC : c.heatHighF)
+                    + ":" + (metric ? c.heatMedC : c.heatMedF)
+                    + ":" + (metric ? c.heatLowC : c.heatLowF)
+                    + ":" + (metric ? c.wheelC : c.wheelF)
+                    + ":" + (metric ? c.ventLowC : c.ventLowF)
+                    + ":" + (metric ? c.ventMedC : c.ventMedF)
+                    + ":" + (metric ? c.ventHighC : c.ventHighF);
+        }
+        public synchronized void seed(long now, ComfortConfig cfg, boolean metric,
+                Map<String, String> readings) {
+            signature = signature(cfg, metric);
+            minutes = cfg.watchdogMinutes;
+            previous = metric ? readAmbientC(readings) : readAmbientF(readings);
+            lastCheck = now;
+        }
+        public synchronized Check check(long now, ComfortConfig cfg, boolean metric,
+                Map<String, String> readings, boolean eligible) {
+            if (!cfg.climateEnabled || !cfg.watchdogEnabled) {
+                reset();
+                return null;
+            }
+            if (!eligible) return null;
+            String next = signature(cfg, metric);
+            if (lastCheck < 0L || now < lastCheck) {
+                seed(now, cfg, metric, readings);
+                return null;
+            }
+            if (!next.equals(signature)) {
+                signature = next;
+                previous = Float.NaN;
+            }
+            if (minutes != cfg.watchdogMinutes) {
+                minutes = cfg.watchdogMinutes;
+                lastCheck = now;
+                return null;
+            }
+            if (now - lastCheck < minutes * 60000L) return null;
+            lastCheck = now;
+            float temp = metric ? readAmbientC(readings) : readAmbientF(readings);
+            if (Float.isNaN(temp)) return null;
+            float old = previous;
+            previous = temp;
+            return new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0);
+        }
+        public synchronized void reset() {
+            lastCheck = -1L;
+            previous = Float.NaN;
+            signature = null;
+        }
+    }
+
+    /** Only new/changed positive targets; never send off or switch an active seat mode. */
+    public static Plan evaluateWatchdog(ComfortConfig cfg, Map<String, String> readings,
+            OccupantSignalProbe.PassengerPresence presence,
+            OccupantSignalProbe.SeatCapabilities caps, boolean metric, float previousTemp) {
+        Plan current = evaluateClimate(cfg, readings, presence, caps, metric);
+        if (Float.isNaN(previousTemp)) return current;
+        Map<String, String> old = new LinkedHashMap<String, String>();
+        old.put(metric ? "outside_temp" : "outside_temp_f", Float.toString(previousTemp));
+        Plan priorTargets = evaluateClimate(cfg, old, presence, caps, metric);
+        List<Action> changed = new ArrayList<Action>();
+        for (Action action : current.actions) {
+            boolean same = false;
+            for (Action prior : priorTargets.actions) {
+                if (action.command.equals(prior.command) && action.target.equals(prior.target)
+                        && action.level.equals(prior.level)) {
+                    same = true;
+                    break;
+                }
+            }
+            if (!same) changed.add(action);
+        }
+        return new Plan(changed, changed.isEmpty() ? "No changed eligible climate targets" : joinActions(changed));
+    }
+
+    private static String joinActions(List<Action> actions) {
+        List<String> descriptions = new ArrayList<String>();
+        for (Action action : actions) descriptions.add(action.toString());
+        return join(descriptions);
+    }
+
     public enum CommandDisposition { SEND, SATISFIED, PRESERVE, DEFER }
 
     /**

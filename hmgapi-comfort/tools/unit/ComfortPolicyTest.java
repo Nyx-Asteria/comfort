@@ -988,6 +988,41 @@ public final class ComfortPolicyTest {
         check("SettingsSyncGuard: onPause immediate flush makes pending save due immediately",
                 0L, guard.msUntilNextSave(6_020L));
 
+        // Watchdog configuration and scheduling.
+        ComfortConfig wc = def.withWatchdog(true, 5);
+        check("watchdog defaults off at five minutes", "false/5", def.watchdogEnabled + "/" + def.watchdogMinutes);
+        check("watchdog min clamp", 1, wc.withWatchdog(true, -1).watchdogMinutes);
+        check("watchdog max clamp", 10, wc.withWatchdog(true, 99).watchdogMinutes);
+        ComfortConfig copied = wc.withWatchdog(true, 7).withWheelEnabled(false)
+                .withAdjustedThreshold(0, 1, true).withAdjustedThreshold(4, 1, false).withDefaultThresholds();
+        check("watchdog survives UI copies", "true/7", copied.watchdogEnabled + "/" + copied.watchdogMinutes);
+        ComfortPolicy.TemperatureWatchdog tw = new ComfortPolicy.TemperatureWatchdog();
+        Map<String,String> t60 = state("outside_temp_f", "60");
+        Map<String,String> t49 = state("outside_temp_f", "49");
+        tw.seed(1000L, wc, false, t60);
+        check("watchdog not due before five minutes", null, tw.check(300999L, wc, false, t49, true));
+        check("inactive cabin does not check", null, tw.check(301000L, wc, false, t49, false));
+        ComfortPolicy.TemperatureWatchdog.Check firstCheck = tw.check(301000L, wc, false, t49, true);
+        check("changed temperature due", true, firstCheck != null && firstCheck.changed && firstCheck.previousTemp == 60f);
+        check("invalid temperature does not evaluate", null, tw.check(601000L, wc, false, state(), true));
+        ComfortPolicy.TemperatureWatchdog.Check sameCheck = tw.check(901000L, wc, false, t49, true);
+        check("unchanged after invalid skips", true, sameCheck != null && !sameCheck.changed);
+        check("disabled watchdog never checks", null, tw.check(1201000L, def, false, t60, true));
+        check("re-enabled watchdog arms", null, tw.check(1201000L, wc, false, t60, true));
+        check("interval adjustment rearms", null, tw.check(1261000L, wc.withWatchdog(true, 1), false, t49, true));
+        ComfortPolicy.TemperatureWatchdog.Check dueCheck = tw.check(1321000L, wc.withWatchdog(true, 1), false, t49, true);
+        check("one minute interval works", true, dueCheck != null && dueCheck.changed);
+        ComfortPolicy.TemperatureWatchdog.Check unitCheck = tw.check(1381000L, wc.withWatchdog(true, 1), true, state("outside_temp", "9"), true);
+        check("unit change invalidates prior temperature", true, unitCheck != null && unitCheck.changed && Float.isNaN(unitCheck.previousTemp));
+        check("unchanged band skips writes", "", actions(ComfortPolicy.evaluateWatchdog(wc,
+                state("outside_temp_f", "23"), soloEmpty, null, false, 24f).actions));
+        check("crossing heating threshold sends changed target", "seat_heat driver low",
+                actions(ComfortPolicy.evaluateWatchdog(wc, t49, soloEmpty, null, false, 60f).actions));
+        check("crossing wheel threshold does not repeat seat target", "wheel_heat on",
+                actions(ComfortPolicy.evaluateWatchdog(wc, state("outside_temp_f", "44"), soloEmpty, null, false, 46f).actions));
+        check("neutral band never issues off", "", actions(ComfortPolicy.evaluateWatchdog(wc, t60, soloEmpty, null, false, 20f).actions));
+        check("active opposite mode preserved", "", actions(ComfortPolicy.evaluateWatchdog(wc,
+                state("outside_temp_f", "49", "seat_state.driver", "4"), soloEmpty, null, false, 60f).actions));
         System.exit(fail);
     }
 }

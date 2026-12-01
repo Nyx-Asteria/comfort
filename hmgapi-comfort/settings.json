@@ -63,9 +63,18 @@
       "default": "off",
       "title": "Passenger seat policy",
       "options": [
-        { "value": "off", "title": "Off (driver only)" },
-        { "value": "match", "title": "Match driver level" },
-        { "value": "lower", "title": "1 step lower than driver" }
+        {
+          "value": "off",
+          "title": "Off (driver only)"
+        },
+        {
+          "value": "match",
+          "title": "Match driver level"
+        },
+        {
+          "value": "lower",
+          "title": "1 step lower than driver"
+        }
       ]
     },
     {
@@ -82,9 +91,18 @@
       "title": "Rear left seat heat policy",
       "description": "Two-level rear seats automatically map Medium to Low.",
       "options": [
-        { "value": "off", "title": "Off" },
-        { "value": "match", "title": "Match driver level" },
-        { "value": "lower", "title": "1 step lower than driver" }
+        {
+          "value": "off",
+          "title": "Off"
+        },
+        {
+          "value": "match",
+          "title": "Match driver level"
+        },
+        {
+          "value": "lower",
+          "title": "1 step lower than driver"
+        }
       ]
     },
     {
@@ -94,9 +112,18 @@
       "title": "Rear right seat heat policy",
       "description": "Two-level rear seats automatically map Medium to Low.",
       "options": [
-        { "value": "off", "title": "Off" },
-        { "value": "match", "title": "Match driver level" },
-        { "value": "lower", "title": "1 step lower than driver" }
+        {
+          "value": "off",
+          "title": "Off"
+        },
+        {
+          "value": "match",
+          "title": "Match driver level"
+        },
+        {
+          "value": "lower",
+          "title": "1 step lower than driver"
+        }
       ]
     },
     {
@@ -133,6 +160,20 @@
       "default": false,
       "title": "Show notice when auto-climate activates",
       "description": "Shows a brief head-unit banner summarizing the applied seat/wheel levels."
+    },
+    {
+      "key": "watchdog_enabled",
+      "type": "toggle",
+      "default": false,
+      "title": "Temperature watchdog",
+      "description": "Optional recurring climate reevaluation. Unchanged temperature or target band is skipped."
+    },
+    {
+      "key": "watchdog_minutes",
+      "type": "number",
+      "default": 5,
+      "title": "Temperature watchdog interval (minutes)",
+      "description": "Whole minutes, 1–10. Default 5."
     }
   ]
 }
