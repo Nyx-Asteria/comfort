@@ -39,6 +39,20 @@ public final class ComfortPolicyTest {
 
     public static void main(String[] args) throws Exception {
         ComfortConfig def = ComfortConfig.defaults();
+        check("diagnostics default off", false, def.diagnosticsEnabled);
+        check("diagnostics missing consent off", false, ComfortConfig.explicitDiagnosticConsent(null));
+        check("diagnostics string true rejected", false, ComfortConfig.explicitDiagnosticConsent("true"));
+        check("diagnostics numeric true rejected", false, ComfortConfig.explicitDiagnosticConsent(1));
+        check("diagnostics explicit true", true, ComfortConfig.explicitDiagnosticConsent(Boolean.TRUE));
+        check("diagnostics explicit false", false, ComfortConfig.explicitDiagnosticConsent(Boolean.FALSE));
+        ComfortConfig diag = def.withDiagnostics(true);
+        check("diagnostics retained by watchdog edit", true, diag.withWatchdog(true, 3).diagnosticsEnabled);
+        check("diagnostics retained by climate edit", true, diag.withClimateEnabled(false).diagnosticsEnabled);
+        check("diagnostics retained by F threshold edit", true, diag.withAdjustedThreshold(0, 1, false).diagnosticsEnabled);
+        check("diagnostics retained by C threshold edit", true, diag.withAdjustedThreshold(0, 1, true).diagnosticsEnabled);
+        check("diagnostics retained by threshold reset", true, diag.withDefaultThresholds().diagnosticsEnabled);
+        check("diagnostics can be disabled", false, diag.withDiagnostics(false).diagnosticsEnabled);
+        check("diagnostics edit preserves climate", def.climateEnabled, diag.climateEnabled);
 
         // 1. Sentinel filtering
         check("rejects -40.0 F DATC sentinel", true, Float.isNaN(ComfortPolicy.parseAmbientF("-40.0")));

@@ -6,7 +6,6 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
-import android.util.Log;
 import hmgapi.client.HmgApi;
 import org.json.JSONObject;
 
@@ -60,7 +59,7 @@ public final class ThresholdProvider extends ContentProvider {
                     api.saveSettings(stored);
                     engine.requestSettingsReload();
                     config = ComfortEngine.parseConfig(api.settings());
-                    Log.i("HmgComfort", "[hmgapi-comfort] threshold bridge adjusted " + arg + " by " + delta);
+                    DiagnosticLog.i("HmgComfort", "[hmgapi-comfort] threshold bridge adjusted " + arg + " by " + delta);
                 }
                 Bundle out = new Bundle();
                 out.putInt("version", 1);
@@ -71,7 +70,7 @@ public final class ThresholdProvider extends ContentProvider {
                 return out;
             }
         } catch (Exception e) {
-            Log.w("HmgComfort", "[hmgapi-comfort] threshold bridge request failed", e);
+            DiagnosticLog.w("HmgComfort", "[hmgapi-comfort] threshold bridge request failed: " + e.getClass().getSimpleName());
             throw new IllegalStateException("Comfort thresholds unavailable");
         } finally { Binder.restoreCallingIdentity(identity); }
     }

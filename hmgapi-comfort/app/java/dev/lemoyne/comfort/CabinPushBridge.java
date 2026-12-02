@@ -5,7 +5,6 @@ import android.os.IBinder;
 import android.os.Parcel;
 import android.os.Parcelable;
 import android.os.SystemClock;
-import android.util.Log;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -242,7 +241,7 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                 throw new NoSuchMethodException("DatcStatus missing getAmbientTempF/C");
             }
         } catch (Throwable t) {
-            Log.w(TAG, "[hmgapi-comfort] DATC push bridge unavailable: " + t);
+            DiagnosticLog.w(TAG, "[hmgapi-comfort] DATC push bridge unavailable: " + t);
             txOnDatcStatus = -1;
         }
 
@@ -262,7 +261,7 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
             txField.setAccessible(true);
             txOnBcmHeating = txField.getInt(null);
         } catch (Throwable t) {
-            Log.w(TAG, "[hmgapi-comfort] BCM push bridge unavailable: " + t);
+            DiagnosticLog.w(TAG, "[hmgapi-comfort] BCM push bridge unavailable: " + t);
             txOnBcmHeating = -1;
         }
     }
@@ -543,7 +542,7 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                     data.enforceInterface(descriptor);
                     onCallback(data);
                 } catch (Throwable t) {
-                    Log.w(TAG, "[hmgapi-comfort] callback " + code + " error: " + t);
+                    DiagnosticLog.w(TAG, "[hmgapi-comfort] callback " + code + " error: " + t);
                 }
             }
             if (reply != null) {

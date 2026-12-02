@@ -384,6 +384,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             parent.addView(outcome,new LinearLayout.LayoutParams(-1,-2));
             bind(new Runnable(){public void run(){outcome.setText("Result: "+(current.watchdogEnabled&&current.climateEnabled?snapshot.watchdogResult:"Not running"));}});
             info(parent,"Watchdog control",new Value(){public String get(){return "Temperature takes priority";}});
+            toggle(parent,"Diagnostic logging","Optional troubleshooting messages; off by default",new Toggle(){public boolean value(){return current.diagnosticsEnabled;}public void change(boolean v){save(current.withDiagnostics(v));}});
             parent.addView(button("Reset temperature thresholds",new View.OnClickListener(){public void onClick(View v){save(current.withDefaultThresholds());}}),new LinearLayout.LayoutParams(-1,d(38)));
             break;
         default: break;

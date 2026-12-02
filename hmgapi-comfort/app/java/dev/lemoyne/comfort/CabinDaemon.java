@@ -3,7 +3,6 @@ package dev.lemoyne.comfort;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.SystemClock;
-import android.util.Log;
 
 import hmgapi.client.HmgApi;
 
@@ -329,9 +328,6 @@ public final class CabinDaemon {
 
     private static void log(String msg) {
         String line = "[hmgapi-comfort] " + msg;
-        System.out.println(line);
-        try {
-            Log.i(TAG, line);
-        } catch (Throwable ignored) {}
+        DiagnosticLog.i(TAG, line);
     }
 }
