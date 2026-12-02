@@ -732,6 +732,33 @@ public final class ComfortPolicy {
         private float previous = Float.NaN;
         private String signature;
         private int minutes;
+        private long lastEvaluation = -1L;
+        private String lastResult = "No scheduled check yet";
+        private Check outstanding;
+
+        /** Read-only diagnostic snapshot; seeding and rearming are not scheduled checks. */
+        public static final class Status {
+            public final long lastEvaluation, nextDue;
+            public final String result;
+            Status(long lastEvaluation, long nextDue, String result) {
+                this.lastEvaluation = lastEvaluation;
+                this.nextDue = nextDue;
+                this.result = result;
+            }
+        }
+
+        public synchronized Status status() {
+            return new Status(lastEvaluation,
+                    lastCheck < 0L ? -1L : lastCheck + minutes * 60000L, lastResult);
+        }
+
+        public synchronized void complete(Check check, String result) {
+            if (check != null && check == outstanding) {
+                lastResult = result;
+                outstanding = null;
+            }
+        }
+
         public static final class Check {
             public final float previousTemp;
             public final boolean changed;
@@ -758,6 +785,9 @@ public final class ComfortPolicy {
             minutes = cfg.watchdogMinutes;
             previous = metric ? readAmbientC(readings) : readAmbientF(readings);
             lastCheck = now;
+            outstanding = null;
+            lastEvaluation = -1L;
+            lastResult = "No scheduled check yet";
         }
         public synchronized Check check(long now, ComfortConfig cfg, boolean metric,
                 Map<String, String> readings, boolean eligible) {
@@ -782,41 +812,114 @@ public final class ComfortPolicy {
             }
             if (now - lastCheck < minutes * 60000L) return null;
             lastCheck = now;
+            lastEvaluation = now;
+            outstanding = null;
             float temp = metric ? readAmbientC(readings) : readAmbientF(readings);
-            if (Float.isNaN(temp)) return null;
+            if (Float.isNaN(temp)) {
+                lastResult = "Outside temperature unavailable";
+                return null;
+            }
             float old = previous;
             previous = temp;
-            return new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0);
+            Check check = new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0);
+            if (!check.changed) {
+                lastResult = "Temperature unchanged";
+            } else {
+                lastResult = "Evaluating changed temperature";
+                outstanding = check;
+            }
+            return check;
         }
         public synchronized void reset() {
             lastCheck = -1L;
             previous = Float.NaN;
             signature = null;
+            lastEvaluation = -1L;
+            outstanding = null;
+            lastResult = "No scheduled check yet";
         }
     }
 
     /** Only new/changed positive targets; never send off or switch an active seat mode. */
-    public static Plan evaluateWatchdog(ComfortConfig cfg, Map<String, String> readings,
+    public static Plan evaluateWatchdog(ComfortConfig cfg, Map<String,String> readings,
             OccupantSignalProbe.PassengerPresence presence,
             OccupantSignalProbe.SeatCapabilities caps, boolean metric, float previousTemp) {
-        Plan current = evaluateClimate(cfg, readings, presence, caps, metric);
-        if (Float.isNaN(previousTemp)) return current;
-        Map<String, String> old = new LinkedHashMap<String, String>();
-        old.put(metric ? "outside_temp" : "outside_temp_f", Float.toString(previousTemp));
-        Plan priorTargets = evaluateClimate(cfg, old, presence, caps, metric);
-        List<Action> changed = new ArrayList<Action>();
-        for (Action action : current.actions) {
-            boolean same = false;
-            for (Action prior : priorTargets.actions) {
-                if (action.command.equals(prior.command) && action.target.equals(prior.target)
-                        && action.level.equals(prior.level)) {
-                    same = true;
-                    break;
-                }
-            }
-            if (!same) changed.add(action);
+        float temp=metric?readAmbientC(readings):readAmbientF(readings);
+        if(!cfg.climateEnabled||!cfg.watchdogEnabled||Float.isNaN(temp)
+                ||(!Float.isNaN(previousTemp)&&Float.compare(previousTemp,temp)==0))
+            return new Plan(Collections.<Action>emptyList(),"No changed temperature");
+        List<Action> out=new ArrayList<Action>();
+        for(Action target:watchdogTargets(cfg,readings,presence,caps,metric)){
+            CommandDisposition disposition=watchdogStateDisposition(target,readings,cfg,caps);
+            if(disposition==CommandDisposition.SEND||disposition==CommandDisposition.DEFER)out.add(target);
         }
-        return new Plan(changed, changed.isEmpty() ? "No changed eligible climate targets" : joinActions(changed));
+        return new Plan(out,out.isEmpty()?"No climate adjustment needed":joinActions(out));
+    }
+
+    /** Exact desired targets, including OFF, for enabled and eligible devices. */
+    private static List<Action> watchdogTargets(ComfortConfig cfg,Map<String,String> readings,
+            OccupantSignalProbe.PassengerPresence presence,OccupantSignalProbe.SeatCapabilities caps,boolean metric){
+        List<Action> out=new ArrayList<Action>();
+        float temp=metric?readAmbientC(readings):readAmbientF(readings);
+        if(!cfg.climateEnabled||!cfg.watchdogEnabled||Float.isNaN(temp))return out;
+        OccupantSignalProbe.SeatCapabilities c=caps==null?OccupantSignalProbe.SeatCapabilities.UNKNOWN:caps;
+        int heat=temp<=(metric?cfg.heatHighC:cfg.heatHighF)?3:temp<=(metric?cfg.heatMedC:cfg.heatMedF)?2:temp<=(metric?cfg.heatLowC:cfg.heatLowF)?1:0;
+        int vent=heat==0&&cfg.ventEnabled&&c.isFrontVentSupported()?
+                (temp>=(metric?cfg.ventHighC:cfg.ventHighF)?3:temp>=(metric?cfg.ventMedC:cfg.ventMedF)?2:temp>=(metric?cfg.ventLowC:cfg.ventLowF)?1:0):0;
+        addWatchdogSeat(out,"driver",heat,vent);
+        if(!ComfortConfig.POLICY_OFF.equals(cfg.passengerPolicy)&&
+                (!cfg.passengerAutoDetect||(presence!=null&&presence.available&&presence.occupied)))
+            addWatchdogSeat(out,"passenger",followerLevel(heat,cfg.passengerPolicy),followerLevel(vent,cfg.passengerPolicy));
+        if(c.isRearLeftHeatSupported()&&!ComfortConfig.POLICY_OFF.equals(cfg.rearLeftPolicy))
+            addWatchdogSeat(out,"rear_left",followerLevel(heat,cfg.rearLeftPolicy),0);
+        if(c.isRearRightHeatSupported()&&!ComfortConfig.POLICY_OFF.equals(cfg.rearRightPolicy))
+            addWatchdogSeat(out,"rear_right",followerLevel(heat,cfg.rearRightPolicy),0);
+        if(cfg.wheelEnabled)out.add(new Action("wheel_heat",temp<=(metric?cfg.wheelC:cfg.wheelF)?"on":"off",""));
+        return out;
+    }
+    private static void addWatchdogSeat(List<Action> out,String seat,int heat,int vent){
+        out.add(new Action(vent>0?"seat_vent":"seat_heat",seat,heat>0?levelName(heat):vent>0?levelName(vent):"off"));
+    }
+
+    /** Revalidate the requested target against fresh temperature, settings and occupancy. */
+    public static CommandDisposition watchdogDisposition(Action act,Map<String,String> readings,
+            ComfortConfig cfg,OccupantSignalProbe.PassengerPresence presence,
+            OccupantSignalProbe.SeatCapabilities caps,boolean metric){
+        if(act==null||!cfg.climateEnabled||!cfg.watchdogEnabled)return CommandDisposition.PRESERVE;
+        if(Float.isNaN(metric?readAmbientC(readings):readAmbientF(readings)))return CommandDisposition.DEFER;
+        for(Action target:watchdogTargets(cfg,readings,presence,caps,metric)){
+            if(act.command.equals(target.command)&&act.target.equals(target.target)&&
+                    (act.level.equals(target.level)||(act.target.startsWith("rear_")&&
+                    "low".equals(act.level)&&"medium".equals(target.level))))
+                return watchdogStateDisposition(act,readings,cfg,caps);
+        }
+        return CommandDisposition.PRESERVE;
+    }
+
+    private static CommandDisposition watchdogStateDisposition(Action act,Map<String,String> readings,
+            ComfortConfig cfg,OccupantSignalProbe.SeatCapabilities caps){
+        if(readings==null)return CommandDisposition.DEFER;
+        if("wheel_heat".equals(act.command)){
+            String raw=readings.get("wheel_heat");
+            if(!"0".equals(raw)&&!"1".equals(raw))return CommandDisposition.DEFER;
+            return ("on".equals(act.target)?"1":"0").equals(raw)?CommandDisposition.SATISFIED:CommandDisposition.SEND;
+        }
+        int state=-1;
+        try{state=Integer.parseInt(readings.get("seat_state."+act.target));}catch(Exception ignored){}
+        boolean heatOnly=act.target.startsWith("rear_")||(caps!=null&&!caps.isFrontVentSupported());
+        if(state<2||state>8){
+            int heat=-1,vent=-1;
+            try{heat=Integer.parseInt(readings.get("seat_heat."+act.target));}catch(Exception ignored){}
+            try{vent=Integer.parseInt(readings.get("seat_vent."+act.target));}catch(Exception ignored){}
+            if(heatOnly)vent=0;
+            if(heat>=0&&heat<=3&&vent>=0&&vent<=3&&!(heat>0&&vent>0))
+                state=heat>0?5+heat:vent>0?2+vent:2;
+            else return CommandDisposition.DEFER;
+        }
+        if("off".equals(act.level)&&state>=3&&state<=5&&!cfg.ventEnabled)return CommandDisposition.PRESERVE;
+        int level="high".equals(act.level)?3:"medium".equals(act.level)?2:"low".equals(act.level)?1:0;
+        int desired=level==0?2:("seat_vent".equals(act.command)?2:5)+level;
+        return state==desired?CommandDisposition.SATISFIED:CommandDisposition.SEND;
     }
 
     private static String joinActions(List<Action> actions) {

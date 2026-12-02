@@ -31,6 +31,11 @@ final class ComfortIcons extends Drawable {
     static final int RESET = 15;
     static final int AUTO_CLIMATE = 16;
     static final int RADAR = 17;
+    static final int SEAT_OUTLINE = 18;
+    static final int SEAT_VENT = 19;
+    static final int CLOCK = 20;
+    static final int PERSON = 21;
+    static final int SLIDERS = 22;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -70,6 +75,51 @@ final class ComfortIcons extends Drawable {
         path.reset();
 
         switch (kind) {
+            case SEAT_OUTLINE:
+            case SEAT_VENT: {
+                p.setStrokeWidth(1.35f*s);
+                path.moveTo(4.5f*s,3.2f*s);
+                path.quadTo(4f*s,1.4f*s,6f*s,1.4f*s);
+                path.lineTo(8.1f*s,1.4f*s);
+                path.quadTo(9.2f*s,1.4f*s,9.6f*s,3.2f*s);
+                path.lineTo(13.4f*s,14.2f*s);
+                path.lineTo(19.8f*s,14.2f*s);
+                path.quadTo(21.6f*s,14.2f*s,21.6f*s,16.2f*s);
+                path.lineTo(21.6f*s,18.4f*s);
+                path.lineTo(10.8f*s,18.4f*s);
+                path.quadTo(9f*s,18.4f*s,8.3f*s,16.5f*s);
+                path.close();c.drawPath(path,p);
+                c.drawLine(8.6f*s,21.5f*s,21.6f*s,21.5f*s,p);
+                if(kind==SEAT_VENT){
+                    c.drawLine(15f*s,11f*s,15f*s,5f*s,p);
+                    c.drawLine(13f*s,7f*s,15f*s,5f*s,p);
+                    c.drawLine(17f*s,7f*s,15f*s,5f*s,p);
+                    c.drawLine(20f*s,11f*s,20f*s,5f*s,p);
+                }
+                break;
+            }
+            case CLOCK:
+                p.setStrokeWidth(1.4f*s);
+                c.drawCircle(12*s,12*s,8.5f*s,p);
+                c.drawLine(12*s,6.5f*s,12*s,12*s,p);
+                c.drawLine(12*s,12*s,16*s,14.5f*s,p);
+                break;
+            case PERSON:
+                p.setStrokeWidth(1.4f*s);
+                c.drawCircle(12*s,6*s,3.1f*s,p);
+                path.moveTo(5*s,21*s);path.lineTo(5*s,17*s);
+                path.quadTo(5*s,11*s,12*s,11*s);
+                path.quadTo(19*s,11*s,19*s,17*s);path.lineTo(19*s,21*s);
+                c.drawPath(path,p);break;
+            case SLIDERS:
+                p.setStrokeWidth(1.4f*s);
+                for(int i=0;i<3;i++){
+                    float y=(5+i*7)*s,x=(i==1?15:8)*s;
+                    c.drawLine(3*s,y,x-2*s,y,p);
+                    c.drawLine(x+2*s,y,21*s,y,p);
+                    c.drawCircle(x,y,2*s,p);
+                }
+                break;
             case SEAT_WAVE: {
                 // Contoured automotive seat + 2 radiant comfort waves
                 path.moveTo(6.8f * s, 7.2f * s);

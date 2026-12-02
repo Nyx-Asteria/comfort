@@ -989,15 +989,19 @@ public final class ComfortPolicyTest {
         check("one minute interval works", true, dueCheck != null && dueCheck.changed);
         ComfortPolicy.TemperatureWatchdog.Check unitCheck = tw.check(1381000L, wc.withWatchdog(true, 1), true, state("outside_temp", "9"), true);
         check("unit change invalidates prior temperature", true, unitCheck != null && unitCheck.changed && Float.isNaN(unitCheck.previousTemp));
-        check("unchanged band skips writes", "", actions(ComfortPolicy.evaluateWatchdog(wc,
-                state("outside_temp_f", "23"), soloEmpty, null, false, 24f).actions));
-        check("crossing heating threshold sends changed target", "seat_heat driver low",
-                actions(ComfortPolicy.evaluateWatchdog(wc, t49, soloEmpty, null, false, 60f).actions));
-        check("crossing wheel threshold does not repeat seat target", "wheel_heat on",
-                actions(ComfortPolicy.evaluateWatchdog(wc, state("outside_temp_f", "44"), soloEmpty, null, false, 46f).actions));
-        check("neutral band never issues off", "", actions(ComfortPolicy.evaluateWatchdog(wc, t60, soloEmpty, null, false, 20f).actions));
-        check("active opposite mode preserved", "", actions(ComfortPolicy.evaluateWatchdog(wc,
-                state("outside_temp_f", "49", "seat_state.driver", "4"), soloEmpty, null, false, 60f).actions));
+        Map<String,String> coldActive=state("outside_temp_f","23","seat_state.driver","8","wheel_heat","1");
+        check("changed temperature matching targets no writes","",actions(ComfortPolicy.evaluateWatchdog(wc,coldActive,soloEmpty,null,false,24f).actions));
+        check("unchanged temperature skips even mismatched state","",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","23","seat_state.driver","2","wheel_heat","0"),soloEmpty,null,false,23f).actions));
+        check("crossing threshold activates low heat","seat_heat driver low",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","49","seat_state.driver","2","wheel_heat","0"),soloEmpty,null,false,60f).actions));
+        check("wheel threshold only if seat matches","wheel_heat on",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","44","seat_state.driver","6","wheel_heat","0"),soloEmpty,null,false,46f).actions));
+        check("neutral turns active heat and wheel off","seat_heat driver off | wheel_heat off",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","60","seat_state.driver","8","wheel_heat","1"),soloEmpty,null,false,20f).actions));
+        check("active opposite mode changes to target","seat_heat driver low",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","49","seat_state.driver","4","wheel_heat","0"),soloEmpty,null,false,60f).actions));
+        check("changed heat level exact","seat_heat driver medium",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","30","seat_state.driver","8","wheel_heat","1"),soloEmpty,null,false,20f).actions));
+        check("changed temp same band restores target","seat_heat driver low",actions(ComfortPolicy.evaluateWatchdog(wc,state("outside_temp_f","48","seat_state.driver","2","wheel_heat","0"),soloEmpty,null,false,49f).actions));
+        check("disabled watchdog sends no writes","",actions(ComfortPolicy.evaluateWatchdog(def,coldActive,soloEmpty,null,false,60f).actions));
+        check("watchdog exact off verification",ComfortPolicy.CommandDisposition.SATISFIED,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","off"),state("outside_temp_f","60","seat_state.driver","2"),wc,soloEmpty,null,false));
+        check("watchdog refuses stale off target",ComfortPolicy.CommandDisposition.PRESERVE,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","off"),state("outside_temp_f","20","seat_state.driver","2"),wc,soloEmpty,null,false));
+        check("watchdog unknown state defers",ComfortPolicy.CommandDisposition.DEFER,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","low"),state("outside_temp_f","49","seat_state.driver","15"),wc,soloEmpty,null,false));
         // Initial command recovery is independent of the optional temperature watchdog.
         ComfortPolicy.InitialRecovery recovery = new ComfortPolicy.InitialRecovery();
         long recoveryGeneration = recovery.begin(1000L, def, false);
@@ -1052,6 +1056,68 @@ public final class ComfortPolicyTest {
         sessionGuard.onWakeSeqCheck(1L);
         sessionGuard.onWakeSeqCheck(2L);
         check("wake sequence invalidates old session", false, sessionGuard.isCurrent(wokeSession));
+        // Native UI presentation: unknown is distinct from off, combined BCM wins,
+        // wheel has one binary state, no contradictory fallback levels.
+        check("UI missing seat is unknown", "Unknown", CabinDisplay.seat(state(),"driver",true).label(false));
+        check("UI combined off wins over stale heat", "Off", CabinDisplay.seat(state("seat_state.driver","2","seat_heat.driver","3"),"driver",true).label(false));
+        check("UI combined high heat", "Heating 3", CabinDisplay.seat(state("seat_state.driver","8"),"driver",true).label(false));
+        check("UI combined low ventilation", "Ventilation 1", CabinDisplay.seat(state("seat_state.driver","3"),"driver",true).label(false));
+        check("UI conflicting fallback levels unknown", "Unknown", CabinDisplay.seat(state("seat_heat.driver","2","seat_vent.driver","1"),"driver",true).label(false));
+        check("UI fallback zero levels off", "Off", CabinDisplay.seat(state("seat_heat.driver","0","seat_vent.driver","0"),"driver",true).label(false));
+        check("UI heat-only seat off", "Off", CabinDisplay.seat(state("seat_heat.rear_left","0"),"rear_left",false).label(false));
+        check("UI unsupported vent not displayed", "Unknown", CabinDisplay.seat(state("seat_state.driver","5"),"driver",false).label(false));
+        check("UI wheel unavailable", "Unknown", CabinDisplay.wheel(state()).label(true));
+        check("UI wheel off", "Off", CabinDisplay.wheel(state("wheel_heat","0")).label(true));
+        check("UI wheel on binary", "On", CabinDisplay.wheel(state("wheel_heat","1")).label(true));
+        check("UI wheel invalid raw not a stage", "Unknown", CabinDisplay.wheel(state("wheel_heat","3")).label(true));
+        check("UI Fahrenheit bound disables plus", false, CabinDisplay.canStep(def.withAdjustedThreshold(0,100,false),0,1,false));
+        check("UI Celsius bound disables minus", false, CabinDisplay.canStep(def.withAdjustedThreshold(3,-100,true),3,-1,true));
+        check("UI normal threshold can step", true, CabinDisplay.canStep(def,0,1,false));
+        // Watchdog readout tracks scheduled evaluations rather than startup seeding.
+        ComfortPolicy.TemperatureWatchdog diagnostics = new ComfortPolicy.TemperatureWatchdog();
+        ComfortConfig wdConfig = def.withWatchdog(true,1);
+        diagnostics.seed(1000L,wdConfig,false,state("outside_temp_f","60"));
+        check("watchdog diagnostic seed is not an evaluation", -1L, diagnostics.status().lastEvaluation);
+        check("watchdog diagnostic next due", 61000L, diagnostics.status().nextDue);
+        diagnostics.check(61000L,wdConfig,false,state(),true);
+        check("watchdog diagnostic invalid sample time", 61000L, diagnostics.status().lastEvaluation);
+        check("watchdog diagnostic invalid sample result", "Outside temperature unavailable", diagnostics.status().result);
+        diagnostics.check(121000L,wdConfig,false,state("outside_temp_f","60"),true);
+        check("watchdog diagnostic unchanged result", "Temperature unchanged", diagnostics.status().result);
+        ComfortPolicy.TemperatureWatchdog.Check diagnosticCheck = diagnostics.check(181000L,wdConfig,false,state("outside_temp_f","49"),true);
+        check("watchdog diagnostic evaluating", "Evaluating changed temperature", diagnostics.status().result);
+        diagnostics.complete(diagnosticCheck,"No changed eligible targets");
+        check("watchdog diagnostic completion", "No changed eligible targets", diagnostics.status().result);
+        ComfortPolicy.TemperatureWatchdog.Check staleDiagnostic = diagnostics.check(241000L,wdConfig,false,state("outside_temp_f","44"),true);
+        diagnostics.reset();
+        diagnostics.complete(staleDiagnostic,"Stale result");
+        check("watchdog diagnostic reset rejects old completion", "No scheduled check yet", diagnostics.status().result);
+        check("watchdog diagnostic reset clears timestamp", -1L, diagnostics.status().lastEvaluation);
+        // Fixed spectrum: labels and marker follow thresholds, band geometry does not.
+        int[] spectrumDefaults = CabinDisplay.spectrumThresholds(def,false);
+        check("spectrum six Fahrenheit labels", "[25, 38, 50, 75, 85, 95]", java.util.Arrays.toString(spectrumDefaults));
+        check("spectrum six Celsius labels", "[-4, 3, 10, 24, 29, 35]", java.util.Arrays.toString(CabinDisplay.spectrumThresholds(def,true)));
+        for(int i=0;i<6;i++){
+            check("spectrum default boundary "+i, true, Math.abs(CabinDisplay.spectrumPosition(def,spectrumDefaults[i],false,true)-CabinDisplay.spectrumBoundary(i+1))<0.00001f);
+        }
+        check("spectrum neutral midpoint", true, Math.abs(CabinDisplay.spectrumPosition(def,62.5f,false,true)-0.5f)<0.00001f);
+        ComfortConfig shiftedSpectrum=def.withAdjustedThreshold(0,10,false).withAdjustedThreshold(1,5,false).withAdjustedThreshold(2,5,false);
+        check("spectrum label changes with threshold", 35, CabinDisplay.spectrumThresholds(shiftedSpectrum,false)[0]);
+        check("spectrum moved threshold retains fixed boundary", true, Math.abs(CabinDisplay.spectrumPosition(shiftedSpectrum,35f,false,true)-1f/7f)<0.00001f);
+        check("spectrum same ambient moves when thresholds change", true, CabinDisplay.spectrumPosition(shiftedSpectrum,25f,false,true)<CabinDisplay.spectrumPosition(def,25f,false,true));
+        check("spectrum settings toggles do not affect mapping", true, CabinDisplay.spectrumPosition(def.withClimateEnabled(false).withVentEnabled(false),62.5f,false,true)==CabinDisplay.spectrumPosition(def,62.5f,false,true));
+        check("spectrum Celsius neutral midpoint", true, Math.abs(CabinDisplay.spectrumPosition(def,17f,true,true)-0.5f)<0.00001f);
+        check("spectrum clamps cold extreme", true, CabinDisplay.spectrumPosition(def,-100f,false,true)==0f);
+        check("spectrum clamps warm extreme", true, CabinDisplay.spectrumPosition(def,200f,false,true)==1f);
+        check("spectrum unknown marker absent", true, Float.isNaN(CabinDisplay.spectrumPosition(def,Float.NaN,false,true)));
+        check("spectrum heat-only keeps heating boundary", true, Math.abs(CabinDisplay.spectrumPosition(def,50f,false,false)-3f/7f)<0.00001f);
+        check("spectrum heat-only ignores vent settings", true, CabinDisplay.spectrumPosition(def,90f,false,false)==CabinDisplay.spectrumPosition(def.withAdjustedThreshold(6,20,false),90f,false,false));
+        ComfortConfig tiedHeat=def.withAdjustedThreshold(0,100,false);
+        int[] tiedHeatLabels=CabinDisplay.spectrumThresholds(tiedHeat,false);
+        check("spectrum tied heating boundary uses high precedence", true, tiedHeatLabels[0]==tiedHeatLabels[1] && Math.abs(CabinDisplay.spectrumPosition(tiedHeat,tiedHeatLabels[0],false,true)-1f/7f)<0.00001f);
+        ComfortConfig tiedVent=def.withAdjustedThreshold(4,100,false);
+        int[] tiedVentLabels=CabinDisplay.spectrumThresholds(tiedVent,false);
+        check("spectrum tied ventilation boundary uses high precedence", true, tiedVentLabels[3]==tiedVentLabels[5] && Math.abs(CabinDisplay.spectrumPosition(tiedVent,tiedVentLabels[3],false,true)-6f/7f)<0.00001f);
         System.exit(fail);
     }
 }

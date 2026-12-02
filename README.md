@@ -1,8 +1,8 @@
 # Comfort (`hmgapi-comfort`)
 
-A **Material Design 3** cabin comfort automation mod for **Hyundai, Kia, and Genesis Gen5W** widescreen head units running **[HMG-API](https://github.com/Open-HMG/HMG-API)** (`>= 1.0.0`).
+A native Kia-style cabin comfort automation mod for **Hyundai, Kia, and Genesis Gen5W** widescreen head units running **[HMG-API](https://github.com/Open-HMG/HMG-API)** (`>= 1.0.0`).
 
-Automatically warms seats across three winter temperature tiers and switches the steering wheel heater on at its independent threshold, ventilates front seats across three summer cooling tiers, and gives you a native two-pane **Material Design 3** dashboard right on your car's `1920×720` display.
+Automatically warms seats across three winter temperature tiers and switches the steering wheel heater on at its independent threshold, ventilates front seats across three summer cooling tiers, and gives you a native two-pane Kia-style dashboard right on your car's `1920×720` display.
 
 > **Looking for the full one-tap US Ioniq 5 bundle?** Comfort is also included in **[`gen5w-suite`](https://github.com/lemoyneiv/gen5w-suite)**. This repository provides **standalone packages** for the **NEMESIS Package Store**, NEMESIS USB, and the HMG-API app on any Gen5W vehicle.
 
@@ -26,9 +26,7 @@ Based on upstream Comfort 1.1.11. Adds the optional version-1 projection thresho
   - **Only When Passenger Detected** *(enabled by default)*: reads live Gen5W seat-occupancy classification & buckle sensors (`HSCAN.getOccupancy`, `SYS.getClassStatus`, `HSCAN.getAsstStBltSwSta`) so solo drives never heat or cool an empty passenger seat—and **automatically turns on passenger comfort mid-session** if a passenger sits down or buckles up after startup.
   - **Rear Heated Seats Policy** (`Off`, `-1 Step`, or `Match` up to 2 rear levels) on vehicles equipped with rear seat heaters.
 - **Optional Temperature Watchdog** — off by default, checks every 5 minutes (adjustable 1–10 minutes), skips unchanged temperature/target bands, preserves observed per-device changes. Initial command recovery is independent.
-- **Material Design 3 Widescreen Dashboard (`1920×720`)**
-  - Adaptive **Day / Night** M3 tonal surfaces (`UiModeManager`), animated stadium switches, segmented controls, live cabin seat preview tiles, a seasonal comfort spectrum bar with live outside temperature pin, one-tap **Run Climate Check** test button, **Star (★) Key** binding support, and stock-gradient Gen5W launcher tiles.
-  - Zero `/system` file modifications and zero firmware-specific hook points—removing or disabling the mod leaves the head unit 100% stock.
+- **Native Kia-style interface (development)** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and Advanced watchdog settings. OEM SystemUI retains status-bar ownership. Exact OEM background and launcher icon integration are pending asset verification. Existing app identity and settings provider remain unchanged.
 
 ---
 

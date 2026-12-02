@@ -59,7 +59,7 @@ final class ComfortTheme {
     static void apply(Context c) {
         int mask = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         // Default to dark theme if head unit reports UNSPECIFIED, since automotive clusters default dark
-        night = (mask != Configuration.UI_MODE_NIGHT_NO);
+        night = ComfortUiBackendFactory.forceDark() || (mask != Configuration.UI_MODE_NIGHT_NO);
         if (night) {
             SURFACE = 0xFF141311;
             SURFACE_LOW = 0xFF1C1B18;
