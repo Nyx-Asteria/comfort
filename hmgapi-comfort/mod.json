@@ -1,6 +1,6 @@
 {
   "id": "hmgapi-comfort",
-  "name": "Comfort & Startup",
+  "name": "Comfort",
   "version": "1.2.0",
   "hmgapi": ">=1.0.0",
   "authors": [
@@ -12,7 +12,7 @@
     "coldstart.heat",
     "local.hkmc.factory82"
   ],
-  "description": "Automatic multi-tier cold-start seat & steering wheel warming, summer seat ventilation, Metric (°C) & Imperial (°F) vehicle unit support, automatic front-passenger occupancy & late-boarding detection, trim-aware seat option detection, rear seat policies, and startup notice dismissal.",
+  "description": "Automatic multi-tier seat heating, front seat ventilation, binary steering wheel heating, vehicle temperature units, passenger occupancy and late boarding, trim-aware rear policies, and optional temperature watchdog.",
   "live": true,
   "apps": [
     {
@@ -22,9 +22,9 @@
   ],
   "services": [
     {
-      "name": "welcome",
+      "name": "cabin",
       "jar": "app/Comfort.apk",
-      "class": "dev.lemoyne.comfort.WelcomeDaemon",
+      "class": "dev.lemoyne.comfort.CabinDaemon",
       "user": "system",
       "start": "android",
       "restart": true
@@ -50,7 +50,6 @@
       "seat_state.rear_right"
     ],
     "commands": [
-      "startup_notice",
       "seat_heat",
       "seat_vent",
       "wheel_heat"
@@ -71,7 +70,7 @@
     "star_key": [
       {
         "id": "open",
-        "title": "Comfort & Startup",
+        "title": "Comfort",
         "activity": {
           "package": "dev.lemoyne.comfort",
           "class": ".MainActivity"

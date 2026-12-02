@@ -1,3 +1,69 @@
+# Comfort 2.0.0 — startup notice functionality removed
+
+2026-12-01. Previous session checkpoint 6ec3e0e CI 46733780701 passed. Owner explicitly requests entire startup dismissal removal. Remove both daemon and engine dismissal paths, welcome tracker, manual trigger, status/UI and settings, startup_notice permission and dismissal-only Park guard. Rename daemon to CabinDaemon and service cabin; preserve UID-1000 telemetry, app_process supervision, QuickBoot wake sequence, silent standby, cold-boot projection runway, climate startup/boarding/recovery/watchdog, app/mod IDs and version-1 threshold provider. Old welcome fields ignored on migration, no longer serialized. Package tests assert old permission, daemon/tracker and settings absent. Current legacy UI retained pending redesign, updated name/overview/docs. Legacy Nemesis wrapper and conflict list retained pending separate packaging audit; no standalone runtime added. NCPU no-retry hypothesis noted for its own project; accepted Binder transactions with absent feedback do not establish cause. No companion changes. CI pending, no local full build or emulator/vehicle validation. Next verify CI, native interface asset audit and implementation.
+
+---
+
+# Comfort 2.0.0 — continuing sessions and poweroff generation guards
+
+2026-12-01. Prior initial recovery 93d5696 CI 46730309045 passed. Add generation-aware DriveTracker completion and command checks so explicit poweroff, wake/suspend reset or completed-drive OFF reset invalidates old work. Startup wait checks generation; completion refuses old token; manual and automatic command rounds and two-step fallback revalidate token. Continuing completed gasoline session can run watchdog/recovery with display off only on positive ignition ON; dark initial wake still gated and legacy Park fallback unchanged. Existing silent-wake marker still overrides dark standby. Added ten host assertions. This mitigates, but cannot make Binder transaction and poweroff atomic; existing daemon wake sequence and process death persistence still need vehicle evidence. Cached ignition may allow a final telemetry poll after display off, and actual parked transition behavior needs validation. No local full build, emulator or vehicle verification. CI pending. No companion changes or release. Next startup notice removal while retaining cabin daemon and wake lifecycle.
+
+---
+
+# Comfort 2.0.0 — bounded initial command recovery
+
+2026-12-01. Prior watchdog 621b96e CI 46727453206 passed. Automatic startup now runs one command round, retains only unresolved actions and schedules at most five additional rounds at 15-second intervals within a 120-second window. Separate from optional temperature watchdog; no new timer/thread/poll. Existing explicit manual checks, late passenger boarding and recurring watchdog retain existing bounded retry loop. Recovery cancels on inactive session, changed config/unit, explicit poweroff, new initial/manual check, exhausted budget or deadline; permanent refusals, satisfied, preserved and held devices do not enter remaining queue. Re-evaluate target at recovery time; changed bands/occupancy cancel stale target, invalid ambient defers. Generation guard protects queued recovery from explicit poweroff. Added host queue tests. 15s interval is a conservative implementation choice (not user-selected); validate against real boot timing. Current round can still block on IPC and verification; no atomic OEM command/power-off guarantee, no process-restart persistence, no vehicle/emulator test or local full compile. CI pending. No companion changes or release. Next: finish lifecycle/diagnostics and startup removal; emulator UI testing useful after native UI implementation.
+
+---
+
+# Comfort 2.0.0 — optional temperature watchdog runtime
+
+2026-12-01. Prior 34895c7 CI 46726655944 passed. Optional watchdog_enabled defaults false and watchdog_minutes defaults 5 (clamp 1–10), preserved across configuration copies and JSON persistence. Worker-driven monotonic scheduler seeds from startup, skips unchanged/invalid temperature, re-arms on interval changes, invalidates comparison on policy/unit changes. Recurring checks compare positive targets by band, preserve active modes and observed adjustments, reuse command preflight, no new polling/thread or automatic off/mode switch. Startup and late boarding remain separate. Added 19 host checks. Native Advanced UI, last-check display, separate bounded initial recovery, and restart/session lifecycle improvements remain outstanding. Non-EV display-off pauses recurring checks for now. No local full build/vehicle validation; new CI pending. No release or companion changes.
+
+---
+
+# Comfort 2.0.0 — BCM/DATC coexistence and listener retry audit
+
+2026-12-01. Prior 0ee11d9 CI 46726068841 passed. Read-only review of projection 1.0 source (b2a4838), HMG-API v1.1.0 and Comfort: independent listener registrations on BCM/DATC; projection writes front seats via USM and wheel via VR, Comfort delegates writes to HMG-API; threshold provider remains settings-only. No evidence that Comfort blocks projection writes; cannot prove service supports simultaneous listeners on target firmware from client source. Found Comfort missing-listener branch bypassed registration backoff, and unregister discarded token even on failure or missing method. Added pure registration eligibility helper and seven host checks; backoff all attempts including service absent, retain potentially registered token on ambiguous failure, rotate only after own exact unregister succeeds or service death, eliminate generic unregister fallback, invalidate dead-service cache, normalize wheel to binary. No new listeners or vehicle writes. Preserve existing callback parcel response handling pending firmware-specific review; stale in-flight callbacks and callback generation isolation still need validation. If unregister absent/fails, prefer existing token and unavailable reading rather than accumulating registrations; service-specific behavior requires vehicle test. No companion changes, release, local full build, or vehicle validation. CI pending. Next: bounded recovery and optional watchdog; review listener generation and source attribution with logs.
+
+---
+
+# Comfort 2.0.0 — per-device observed adjustment protection
+
+2026-12-01. Prior 2620207 CI 46725456518 passed. Added ClimateAdjustmentTracker in pure-Java policy and fed existing merged telemetry into it without additional polling. Valid combined BCM seat states (2..8) and binary wheel states track active-to-off, mode or level changes as conservative per-device holds; off-to-active (including Comfort's own positive commands) does not create hold. Unknown samples do not replace baseline; two consecutive confirmed power-off samples or explicit poweroff clear holds. Automatic startup/boarding retry and verification respect holds, explicit user climate check bypasses hold but retains command preflight and does not erase it. Holds are scoped to the drive, including passenger seat; subsequent occupants may not receive automation if that seat was changed earlier in the same drive (conservative choice). Fifteen host checks added. This does not identify physical versus CPUK5 versus OEM timed reductions, and cannot see between-sample changes; seats lacking canonical combined telemetry do not infer holds from separate fallback levels. In-memory only; process restart and asynchronous poweroff race remain outstanding. No new polling, watchdog runtime, companion or packaging changes. New CI pending, no local full compile or vehicle validation. Next: confirm CI and audit CPUK5/BCM listener compatibility, bounded recovery/watchdog integration.
+
+---
+
+# Comfort 2.0.0 — cooperative command preflight
+
+2026-12-01. Previous 4d05964 CI 46724083483 passed. Owner explicitly retains Park fallback only for unavailable ignition. No gear policy change. Add per-round fresh telemetry read before initial send/retry and classify actions SEND/SATISFIED/PRESERVE/DEFER. Skip already active desired mode even if level differs, preserve opposite active mode, defer unknown state, revalidate passenger occupancy, settings and supported hardware. Positive wheel commands require known off. Stop rounds on inactive session or changed config; failed reads consume bounded attempts without blind writes. Verification uses same classifier so opposite active mode is not retried. Thirteen host regression cases added. Conservative known-off fallback uses combined state or separate zero readings (heat-only supported). Current preflight is one snapshot per round, not atomic per write; OEM cache delay and same-state manual off between samples remain unresolved. No claim of full manual attribution or BCM listener coexistence; need actual K5 telemetry and CPUK5 integration evidence. Additional reads measured later; no watchdog runtime yet. No local full build, CI pending; no vehicle test or release. No companion changes.
+
+---
+
+# Comfort 2.0.0 — ignition-aware session gating
+
+2026-12-01. Prior 44d0f18 CI 46723579283 passed. Existing policy required Park for non-EV sessions even with explicit BCM ignition ON. Accept an interactive ignition-ON cabin regardless of gear; retain EV-ready authority, dark-wake exclusion and legacy Park/seat-ready fallback when ignition unknown. Explicit ignition OFF now blocks stale BCM state and two consecutive OFF samples rearm drive tracking; interrupted samples reset the counter. Display sleep/wake alone no longer resets the climate tracker when ignition is ON or unknown; explicit QuickBoot power-off remains supported. Startup wait detects explicit ignition loss even with unavailable EV readiness. Added host tests for gasoline in Drive, missing gear, dark wake, stale seats, unknown ignition, EV compatibility and debounce. No new vehicle commands or watchdog implementation. Remaining issues: actual K5 signal provenance and remote-wake behavior, dark standby marker and lifecycle wake-reset handling, fresh per-device checks before command/retry, session persistence and manual override attribution. No vehicle validation, local full compilation not performed; new CI pending. No package/version/signing/companion changes.
+
+---
+
+# Comfort 2.0.0 — watchdog interval requirements
+
+2026-12-01. Owner approves recurring temperature watchdog default check interval of five minutes, adjustable from one to ten minutes in one-minute increments. Supersedes earlier 30-second proposal. Persist and validate interval; reuse existing telemetry, skip unchanged temperature, do not conflate interval with initial command recovery window or manual override hold. Watchdog remains entirely optional (proposed default off). Previous specification checkpoint 3d6e149 CI 46722902152 passed. Documentation-only clarification; no runtime scheduler/settings implementation, no package/signing/companion changes. New CI pending. Next development task remains gasoline ignition/session and command arbitration audit.
+
+---
+
+# Comfort 2.0.0 — optional recurring temperature watchdog clarification
+
+2026-12-01. Owner clarifies watchdog is an optional recurring temperature reevaluation during the drive, equivalent to reevaluating startup climate policy only when reported ambient temperature changes. Separate this feature from bounded initial failed-command recovery and ordinary startup/late boarding. Reuse existing telemetry/worker; skip unchanged and no-op target bands; no repeating blocking startup sequence. Prefer preserving recent intentional per-device changes (wheel off, opposite seat mode, level changes). Proposed default off, 30 s check, conservative per-session hold; exact manual attribution, hold semantics and timing remain to validate. No new automatic off/mode-switch behavior approved. Previous occupancy checkpoint 9c854a9 CI 46721356413 passed. Documentation only; runtime watchdog not implemented, no version/signing/companion changes. Current CI pending. Next: gasoline ignition/session and command arbitration audit, then separate recovery/watchdog implementation.
+
+---
+
+# Comfort 2.0.0 — passenger occupancy recovery
+
+2026-12-01. Previous source 55a80de CI 46720921800 passed. Fix passenger-only-when-occupied policy: unknown/null occupancy defers both heat and ventilation, in either unit; preserve unconditional passenger mode when the option is disabled. Existing active passenger seat remains untouched. Unknown at initial session no longer falsely marks passenger handled; late boarding path can act after reliable occupancy returns. Preserve pre-existing passenger activation in tracker even if sensor initially unknown; unknown/interrupted samples reset debounce counters but never clear the handled latch. Added regression coverage, adjusted explicit follower-policy fixtures to disable occupancy detection when testing unconditional following. No SDK, signing, package metadata or companion changes. New CI pending; vehicle verification pending. This is initial planning/boarding gating, not a complete manual command arbiter: occupancy revalidation during retry, user-off races, ignition/session detection, delayed command recovery, and sensor interpretation on gasoline K5 remain next. Local full test not available via current GitHub-only source access; CI is authoritative for compile and host tests.
+
+---
+
 # Comfort 2.0.0 — release versioning correction
 
 2026-12-01. Owner explicitly drops RC labels. First full release 2.0.0; subsequent fixes 2.0.n. Track unpublished work by SHA and CI run; full releases only, no prerelease suffix. No tag, publication, runtime or signing changes here. Prior SDK checkpoint CI 46719936962 observed completed / success. New documentation checkpoint CI pending. Next work unchanged: verify CI and backend audit.

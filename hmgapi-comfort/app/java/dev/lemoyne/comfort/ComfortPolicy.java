@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Pure-Java decision logic and session trackers for Comfort & Startup, testable on a desktop JVM.
+ * Pure-Java decision logic and session trackers for Comfort, testable on a desktop JVM.
  */
 public final class ComfortPolicy {
     /**
@@ -19,6 +19,13 @@ public final class ComfortPolicy {
     public static final int MAX_VEHICLE_BATCH_KEYS = 8;
 
     private ComfortPolicy() {}
+
+    /** Back off even when no listener exists or its last registration failed. */
+    public static boolean shouldAttemptListenerRegistration(
+            boolean registered, boolean hasReading, long now, long lastAttempt, long interval) {
+        if (registered && hasReading) return false;
+        return lastAttempt < 0L || now - lastAttempt >= interval;
+    }
 
     /** Splits a vehicle reading key array into sub-arrays of at most {@code maxPerBatch} keys. */
     public static List<String[]> chunkVehicleKeys(String[] keys, int maxPerBatch) {
@@ -486,9 +493,15 @@ public final class ComfortPolicy {
             notes.add("passenger kept (already active)");
             return;
         }
-        if (autoDetect && presence != null && presence.available && !presence.occupied) {
-            notes.add("passenger empty");
-            return;
+        if (autoDetect) {
+            if (presence == null || !presence.available) {
+                notes.add("passenger occupancy unavailable");
+                return;
+            }
+            if (!presence.occupied) {
+                notes.add("passenger empty");
+                return;
+            }
         }
         String lvl = levelName(level);
         out.add(new Action(cmd, "passenger", lvl));
@@ -547,6 +560,15 @@ public final class ComfortPolicy {
         return h != null && ("0".equals(h) || "1".equals(h) || "2".equals(h) || "3".equals(h));
     }
 
+    /** Continuing a completed drive does not require the display to remain on.
+     * Only a positive ignition/EV-ready signal extends eligibility in a dark cabin.
+     */
+    public static boolean isContinuingClimateSession(Map<String, String> readings,
+            boolean screenInteractive, int ignOn, boolean completedDrive) {
+        return isActiveClimateSession(readings, screenInteractive, ignOn)
+                || (completedDrive && readings != null && ignOn == 1);
+    }
+
     /** True when HSCAN reports active AC or DC charging (> 0). */
     public static boolean isChargingActive(Map<String, String> readings) {
         if (readings == null) return false;
@@ -573,17 +595,18 @@ public final class ComfortPolicy {
     }
 
     /**
-     * Ignition-aware overload for plugged-in / Utility Mode cabin sessions: triggers immediately
-     * when {@code BCM.getIGNStatus == true} ({@code ignOn == 1}) or BCM seat climate is powered
-     * ({@code seat_state.driver} in {@code 2..8}), while staying silent in ACC standby ({@code ignOn == 0}).
+     * Ignition-aware session gate for gasoline and EV cabins. EV ready remains authoritative.
+     * Otherwise explicit ignition ON allows an interactive cabin regardless of gear; explicit
+     * ignition OFF blocks stale seat telemetry. If ignition is unavailable, retain the legacy
+     * interactive Park + powered-seat fallback. A dark remote-climate wake must not start a session.
      */
     public static boolean isActiveClimateSession(
             Map<String, String> readings, boolean screenInteractive, int ignOn) {
         if (readings == null) return false;
         if ("1".equals(readings.get("hv.ready"))) return true;
-        return screenInteractive
-                && "1".equals(readings.get("gear.park"))
-                && (isBcmSeatClimateReady(readings) || ignOn == 1);
+        if (!screenInteractive || ignOn == 0) return false;
+        if (ignOn == 1) return true;
+        return "1".equals(readings.get("gear.park")) && isBcmSeatClimateReady(readings);
     }
 
     /**
@@ -635,6 +658,284 @@ public final class ComfortPolicy {
     }
 
     /**
+     * Per-device observed adjustment holds. This does not claim command-source attribution:
+     * a valid active-to-off/other-level/other-mode transition may be manual, OEM or external.
+     * All are conservatively preserved. Off-to-active is never a hold (Comfort's positive
+     * command may have just completed). Missing/invalid samples do not replace the baseline.
+     */
+    public static final class ClimateAdjustmentTracker {
+        private static final String[] DEVICES = {
+                "driver", "passenger", "rear_left", "rear_right", "wheel"
+        };
+        private final Map<String, Integer> previous = new LinkedHashMap<String, Integer>();
+        private final Map<String, Boolean> held = new LinkedHashMap<String, Boolean>();
+        private int offTicks;
+
+        public synchronized List<String> observe(Map<String, String> readings,
+                boolean activeSession, int ignOn) {
+            List<String> newlyHeld = new ArrayList<String>();
+            String hv = readings == null ? null : readings.get("hv.ready");
+            boolean confirmedOff = !"1".equals(hv) && (ignOn == 0
+                    || (ignOn != 1 && "0".equals(hv) && !isBcmSeatClimateReady(readings)));
+            if (confirmedOff) {
+                if (++offTicks >= 2) reset();
+                return newlyHeld;
+            }
+            offTicks = 0;
+            if (!activeSession || readings == null) return newlyHeld;
+            for (String device : DEVICES) {
+                int value = observedState(device, readings);
+                if (value < 0) continue;
+                Integer last = previous.put(device, Integer.valueOf(value));
+                if (last != null && last.intValue() > 0 && last.intValue() != value
+                        && !Boolean.TRUE.equals(held.get(device))) {
+                    held.put(device, Boolean.TRUE);
+                    newlyHeld.add(device);
+                }
+            }
+            return newlyHeld;
+        }
+
+        private static int observedState(String device, Map<String, String> readings) {
+            if ("wheel".equals(device)) {
+                String raw = readings.get("wheel_heat");
+                return "0".equals(raw) ? 0 : ("1".equals(raw) ? 1 : -1);
+            }
+            // Track only the canonical combined BCM state; do not infer transitions from
+            // individual heat/vent fallbacks with potentially different cache ages.
+            String raw = readings.get("seat_state." + device);
+            if (raw == null) return -1;
+            try {
+                int value = Integer.parseInt(raw.trim());
+                return value >= 2 && value <= 8 ? value - 2 : -1;
+            } catch (NumberFormatException ignored) {
+                return -1;
+            }
+        }
+
+        public synchronized boolean isHeld(Action action) {
+            if (action == null) return false;
+            String device = "wheel_heat".equals(action.command) ? "wheel" : action.target;
+            return Boolean.TRUE.equals(held.get(device));
+        }
+
+        public synchronized void reset() {
+            previous.clear();
+            held.clear();
+            offTicks = 0;
+        }
+    }
+
+    /** Optional recurring check driven by the existing worker's monotonic clock. */
+    public static final class TemperatureWatchdog {
+        private long lastCheck = -1L;
+        private float previous = Float.NaN;
+        private String signature;
+        private int minutes;
+        public static final class Check {
+            public final float previousTemp;
+            public final boolean changed;
+            Check(float previousTemp, boolean changed) {
+                this.previousTemp = previousTemp;
+                this.changed = changed;
+            }
+        }
+        private static String signature(ComfortConfig c, boolean metric) {
+            return metric + ":" + c.climateEnabled + ":" + c.wheelEnabled + ":" + c.ventEnabled
+                    + ":" + c.passengerPolicy + ":" + c.passengerAutoDetect
+                    + ":" + c.rearLeftPolicy + ":" + c.rearRightPolicy
+                    + ":" + (metric ? c.heatHighC : c.heatHighF)
+                    + ":" + (metric ? c.heatMedC : c.heatMedF)
+                    + ":" + (metric ? c.heatLowC : c.heatLowF)
+                    + ":" + (metric ? c.wheelC : c.wheelF)
+                    + ":" + (metric ? c.ventLowC : c.ventLowF)
+                    + ":" + (metric ? c.ventMedC : c.ventMedF)
+                    + ":" + (metric ? c.ventHighC : c.ventHighF);
+        }
+        public synchronized void seed(long now, ComfortConfig cfg, boolean metric,
+                Map<String, String> readings) {
+            signature = signature(cfg, metric);
+            minutes = cfg.watchdogMinutes;
+            previous = metric ? readAmbientC(readings) : readAmbientF(readings);
+            lastCheck = now;
+        }
+        public synchronized Check check(long now, ComfortConfig cfg, boolean metric,
+                Map<String, String> readings, boolean eligible) {
+            if (!cfg.climateEnabled || !cfg.watchdogEnabled) {
+                reset();
+                return null;
+            }
+            if (!eligible) return null;
+            String next = signature(cfg, metric);
+            if (lastCheck < 0L || now < lastCheck) {
+                seed(now, cfg, metric, readings);
+                return null;
+            }
+            if (!next.equals(signature)) {
+                signature = next;
+                previous = Float.NaN;
+            }
+            if (minutes != cfg.watchdogMinutes) {
+                minutes = cfg.watchdogMinutes;
+                lastCheck = now;
+                return null;
+            }
+            if (now - lastCheck < minutes * 60000L) return null;
+            lastCheck = now;
+            float temp = metric ? readAmbientC(readings) : readAmbientF(readings);
+            if (Float.isNaN(temp)) return null;
+            float old = previous;
+            previous = temp;
+            return new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0);
+        }
+        public synchronized void reset() {
+            lastCheck = -1L;
+            previous = Float.NaN;
+            signature = null;
+        }
+    }
+
+    /** Only new/changed positive targets; never send off or switch an active seat mode. */
+    public static Plan evaluateWatchdog(ComfortConfig cfg, Map<String, String> readings,
+            OccupantSignalProbe.PassengerPresence presence,
+            OccupantSignalProbe.SeatCapabilities caps, boolean metric, float previousTemp) {
+        Plan current = evaluateClimate(cfg, readings, presence, caps, metric);
+        if (Float.isNaN(previousTemp)) return current;
+        Map<String, String> old = new LinkedHashMap<String, String>();
+        old.put(metric ? "outside_temp" : "outside_temp_f", Float.toString(previousTemp));
+        Plan priorTargets = evaluateClimate(cfg, old, presence, caps, metric);
+        List<Action> changed = new ArrayList<Action>();
+        for (Action action : current.actions) {
+            boolean same = false;
+            for (Action prior : priorTargets.actions) {
+                if (action.command.equals(prior.command) && action.target.equals(prior.target)
+                        && action.level.equals(prior.level)) {
+                    same = true;
+                    break;
+                }
+            }
+            if (!same) changed.add(action);
+        }
+        return new Plan(changed, changed.isEmpty() ? "No changed eligible climate targets" : joinActions(changed));
+    }
+
+    private static String joinActions(List<Action> actions) {
+        List<String> descriptions = new ArrayList<String>();
+        for (Action action : actions) descriptions.add(action.toString());
+        return join(descriptions);
+    }
+
+    /** Initial-only bounded recovery queue. One initial round plus at most five later rounds.
+     * The existing worker owns dispatch; no timer or separate vehicle polling is introduced.
+     */
+    public static final class InitialRecovery {
+        public static final long WINDOW_MS = 120000L;
+        public static final long INTERVAL_MS = 15000L;
+        private long generation;
+        private long deadline;
+        private long next;
+        private int rounds;
+        private ComfortConfig config;
+        private boolean metric;
+        private List<Action> pending = Collections.emptyList();
+
+        public synchronized long begin(long now, ComfortConfig cfg, boolean metric) {
+            reset();
+            config = cfg;
+            this.metric = metric;
+            deadline = now + WINDOW_MS;
+            next = now + INTERVAL_MS;
+            rounds = 5;
+            return generation;
+        }
+        public synchronized void update(long token, List<Action> remaining) {
+            if (token == generation && config != null) pending = new ArrayList<Action>(remaining);
+        }
+        public synchronized boolean current(long token) {
+            return token == generation && config != null;
+        }
+        public synchronized boolean isPending() { return !pending.isEmpty(); }
+        public synchronized long token() { return generation; }
+
+        public synchronized List<Action> take(long now, ComfortConfig cfg, boolean metric, boolean active) {
+            if (config == null) return Collections.emptyList();
+            if (!active || cfg != config || metric != this.metric || !cfg.climateEnabled
+                    || now >= deadline || rounds == 0) {
+                reset();
+                return Collections.emptyList();
+            }
+            if (pending.isEmpty() || now < next) return Collections.emptyList();
+            List<Action> due = new ArrayList<Action>(pending);
+            pending = Collections.emptyList();
+            --rounds;
+            next = now + INTERVAL_MS;
+            return due;
+        }
+        public synchronized void reset() {
+            generation++;
+            config = null;
+            pending = Collections.emptyList();
+            rounds = 0;
+        }
+    }
+
+    public enum CommandDisposition { SEND, SATISFIED, PRESERVE, DEFER }
+
+    /**
+     * Conservative preflight for positive startup/boarding commands. Existing activation of either
+     * mode wins over an automatic request; unknown state never authorizes a write.
+     * This is not attribution of manual input: a change between samples may remain invisible.
+     */
+    public static CommandDisposition commandDisposition(
+            Action act, Map<String, String> readings, ComfortConfig cfg,
+            OccupantSignalProbe.PassengerPresence presence,
+            OccupantSignalProbe.SeatCapabilities caps) {
+        if (act == null || cfg == null || !cfg.climateEnabled) return CommandDisposition.PRESERVE;
+        if ("wheel_heat".equals(act.command)) {
+            if (!cfg.wheelEnabled || !"on".equals(act.target)) return CommandDisposition.PRESERVE;
+            String wheel = readings == null ? null : readings.get("wheel_heat");
+            if ("1".equals(wheel)) return CommandDisposition.SATISFIED;
+            return "0".equals(wheel) ? CommandDisposition.SEND : CommandDisposition.DEFER;
+        }
+        boolean heat = "seat_heat".equals(act.command);
+        boolean vent = "seat_vent".equals(act.command);
+        if (!heat && !vent) return CommandDisposition.PRESERVE;
+        if (vent && (!cfg.ventEnabled || (caps != null && !caps.isFrontVentSupported())))
+            return CommandDisposition.PRESERVE;
+        if ("passenger".equals(act.target)) {
+            if (ComfortConfig.POLICY_OFF.equals(cfg.passengerPolicy)) return CommandDisposition.PRESERVE;
+            if (cfg.passengerAutoDetect) {
+                if (presence == null || !presence.available) return CommandDisposition.DEFER;
+                if (!presence.occupied) return CommandDisposition.PRESERVE;
+            }
+        }
+        if ("rear_left".equals(act.target) && (ComfortConfig.POLICY_OFF.equals(cfg.rearLeftPolicy)
+                || (caps != null && !caps.isRearLeftHeatSupported()))) return CommandDisposition.PRESERVE;
+        if ("rear_right".equals(act.target) && (ComfortConfig.POLICY_OFF.equals(cfg.rearRightPolicy)
+                || (caps != null && !caps.isRearRightHeatSupported()))) return CommandDisposition.PRESERVE;
+        if (readings == null) return CommandDisposition.DEFER;
+        // A valid combined BCM mode outranks possibly inconsistent separate level readings.
+        String raw = readings.get("seat_state." + act.target);
+        int st = -1;
+        try { if (raw != null) st = Integer.parseInt(raw.trim()); }
+        catch (NumberFormatException ignored) {}
+        if (st >= 3 && st <= 8) {
+            return (heat ? st >= 6 : st <= 5)
+                    ? CommandDisposition.SATISFIED : CommandDisposition.PRESERVE;
+        }
+        if (isActionConfirmed(act, readings)) return CommandDisposition.SATISFIED;
+        if (isSeatAlreadyActive(readings, act.target)) return CommandDisposition.PRESERVE;
+        if (st == 2) return CommandDisposition.SEND;
+        boolean rear = "rear_left".equals(act.target) || "rear_right".equals(act.target);
+        boolean heatOnly = rear || (caps != null && !caps.isFrontVentSupported());
+        if ("0".equals(readings.get("seat_heat." + act.target))
+                && (heatOnly || "0".equals(readings.get("seat_vent." + act.target)))) {
+            return CommandDisposition.SEND;
+        }
+        return CommandDisposition.DEFER;
+    }
+
+    /**
      * True only when a command refusal is permanent (owner denied permission or seat lacks hardware);
      * false for cold-boot/IPC transient errors ("vehicle service isn't running", "car's service failed",
      * "no answer", "code 75", "waiting for the owner") so they stay queued for retry.
@@ -645,15 +946,6 @@ public final class ComfortPolicy {
                 || message.contains("not declared in mod.json")
                 || message.contains("no ventilation")
                 || message.contains("unknown command");
-    }
-
-    /**
-     * True only when CAN positively confirms EV Ready propulsion with gear out of Park (R/N/D),
-     * preventing uninitialized cold-boot gear_p_status (0/-1) from prematurely aborting startup_notice.
-     */
-    public static boolean isConfirmedOutOfPark(Map<String, String> readings) {
-        if (readings == null) return false;
-        return "1".equals(readings.get("hv.ready")) && "0".equals(readings.get("gear.park"));
     }
 
     public static String levelName(int level) {
@@ -675,12 +967,14 @@ public final class ComfortPolicy {
      */
     public static final class DriveTracker {
         private boolean appliedThisDrive;
+        private long generation;
         private int offTicks;
         private long lastSleepGap = Long.MIN_VALUE;
         private long lastWakeSeq = Long.MIN_VALUE;
 
         public synchronized void onSuspendCheck(long sleepGapMs) {
             if (lastSleepGap != Long.MIN_VALUE && sleepGapMs - lastSleepGap >= 3000L) {
+                generation++;
                 appliedThisDrive = false;
                 offTicks = 0;
             }
@@ -689,6 +983,7 @@ public final class ComfortPolicy {
 
         public synchronized void onWakeSeqCheck(long wakeSeq) {
             if (lastWakeSeq != Long.MIN_VALUE && wakeSeq > lastWakeSeq) {
+                generation++;
                 appliedThisDrive = false;
                 offTicks = 0;
             }
@@ -697,6 +992,7 @@ public final class ComfortPolicy {
 
         /** Resets session state on explicit QuickBoot vehicle power-off (QB_SLEEP / QB_POW_OFF). */
         public synchronized void onPowerOff() {
+            generation++;
             appliedThisDrive = false;
             offTicks = 0;
         }
@@ -713,13 +1009,19 @@ public final class ComfortPolicy {
                 return !appliedThisDrive;
             }
             String hvReady = readings == null ? null : readings.get("hv.ready");
-            if (("0".equals(hvReady) || ignOn == 0)
-                    && !isBcmSeatClimateReady(readings)
-                    && ignOn != 1) {
+            // An explicit ignition-off sample outranks cached seat values on gasoline cars.
+            // Missing ignition retains the legacy EV-off/seat-unpowered fallback.
+            boolean confirmedOff = !"1".equals(hvReady) && (ignOn == 0
+                    || (ignOn != 1 && "0".equals(hvReady)
+                            && !isBcmSeatClimateReady(readings)));
+            if (confirmedOff) {
                 offTicks++;
-                if (offTicks >= 2) {
+                if (offTicks >= 2 && appliedThisDrive) {
+                    generation++;
                     appliedThisDrive = false;
                 }
+            } else {
+                offTicks = 0; // require consecutive power-off samples
             }
             return false;
         }
@@ -740,7 +1042,18 @@ public final class ComfortPolicy {
             appliedThisDrive = true;
         }
 
+        public synchronized long generation() { return generation; }
+
+        public synchronized boolean isCurrent(long token) { return token == generation; }
+
+        public synchronized boolean markCompleted(long token) {
+            if (token != generation) return false;
+            appliedThisDrive = true;
+            return true;
+        }
+
         public synchronized void reset() {
+            generation++;
             appliedThisDrive = false;
             offTicks = 0;
         }
@@ -759,15 +1072,21 @@ public final class ComfortPolicy {
 
         public synchronized void onSessionClimateEvaluated(
                 ComfortConfig cfg, OccupantSignalProbe.PassengerPresence presenceAtStart) {
+            onSessionClimateEvaluated(cfg, presenceAtStart, false);
+        }
+
+        public synchronized void onSessionClimateEvaluated(
+                ComfortConfig cfg, OccupantSignalProbe.PassengerPresence presenceAtStart,
+                boolean passengerAlreadyActive) {
             sessionReady = true;
             occupiedTicks = 0;
             emptyTicks = 0;
             boolean policyActive = cfg != null && !ComfortConfig.POLICY_OFF.equals(cfg.passengerPolicy);
-            boolean alreadyHandled = policyActive
-                    && (presenceAtStart == null
-                            || !presenceAtStart.available
-                            || presenceAtStart.occupied);
-            appliedForCurrentOccupant = alreadyHandled;
+            // An unavailable sensor deferred the initial passenger action, not completed it.
+            // An already active seat belongs to the existing occupant/manual or remote climate.
+            appliedForCurrentOccupant = policyActive && (passengerAlreadyActive
+                    || (presenceAtStart != null && presenceAtStart.available
+                            && presenceAtStart.occupied));
         }
 
         public synchronized boolean shouldTriggerLateBoarding(
@@ -792,6 +1111,9 @@ public final class ComfortPolicy {
                     || !isActiveClimateSession(readings, screenInteractive, ignOn)
                     || presence == null
                     || !presence.available) {
+                // Unknown/interrupted samples cannot count toward consecutive boarding or vacancy.
+                occupiedTicks = 0;
+                emptyTicks = 0;
                 return false;
             }
             if (presence.occupied) {
@@ -822,70 +1144,11 @@ public final class ComfortPolicy {
         }
     }
 
-    /**
-     * Tracks startup safety notice dismissal across cold boots, SCREEN_OFF/SCREEN_ON, and QuickBoot STR suspends.
-     */
-    public static final class WelcomeTracker {
-        private boolean pending = true;   // armed on initial cold boot
-        private boolean screenOn = true;
-        private long wakeAtMs;
-        private long lastSleepGap = Long.MIN_VALUE;
-        private long lastWakeSeq = Long.MIN_VALUE;
-
-        public WelcomeTracker(long nowMs) {
-            this.wakeAtMs = nowMs;
-        }
-
-        public synchronized void onScreenOff() {
-            screenOn = false;
-            pending = true;
-        }
-
-        public synchronized void onScreenOn(long nowMs) {
-            if (!screenOn || pending) {
-                wakeAtMs = nowMs;
-            }
-            screenOn = true;
-            if (!pending) pending = true;
-        }
-
-        public synchronized void onSuspendCheck(long sleepGapMs, long nowMs) {
-            if (lastSleepGap != Long.MIN_VALUE && sleepGapMs - lastSleepGap >= 3000L) {
-                pending = true;
-                screenOn = true;
-                wakeAtMs = nowMs;
-            }
-            lastSleepGap = sleepGapMs;
-        }
-
-        public synchronized void onWakeSeqCheck(long wakeSeq, long nowMs) {
-            if (lastWakeSeq != Long.MIN_VALUE && wakeSeq > lastWakeSeq) {
-                pending = true;
-                screenOn = true;
-                wakeAtMs = nowMs;
-            }
-            lastWakeSeq = wakeSeq;
-        }
-
-        public synchronized boolean isPending() {
-            return pending && screenOn;
-        }
-
-        public synchronized boolean readyToDismiss(long nowMs, int delayMs) {
-            return pending && screenOn && (nowMs - wakeAtMs >= delayMs);
-        }
-
-        public synchronized void markDone() {
-            pending = false;
-        }
-    }
-
     /** Default cold-boot deferral window (ms after sys.boot_completed=1) before starting ComfortService/climate. */
     public static final long COLD_BOOT_RUNWAY_MS = 12_000L;
 
     /**
-     * True when the vehicle is in a silent parked wake or Mobis dark standby where neither the
-     * startup notice dismisser nor background cabin/IPC polling should run:
+     * True when the vehicle is in a silent parked wake or Mobis dark standby where background cabin/IPC polling should not run:
      *  - When OEM Micom power status is OFF (2), DELAY_MODE (6), or PREPARING_OFF (7)—including
      *    unoccupied Bluelink Remote Climate Preconditioning ({@code powerStatus == 6, ignOn == 1,
      *    mobisSleeping == 1})—true unless the display is confirmed awake ({@code mobisSleeping == 0}).

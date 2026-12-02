@@ -60,8 +60,8 @@ public final class ComfortPolicyTest {
 
         // 3. Follower seat policies (match vs 1 step lower) + 2-step rear fallback
         ComfortConfig fam = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
-                ComfortConfig.POLICY_MATCH, ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH,
+                true, 25, 38, 50, true, 45,
+                ComfortConfig.POLICY_MATCH, false, ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH,
                 true, 75, 85, 95, false);
         ComfortPolicy.Plan pfam = ComfortPolicy.evaluateClimate(fam, 22.0f, state());
         check("22 F family policies (match pass, -1 rear_left, match rear_right)",
@@ -72,8 +72,8 @@ public final class ComfortPolicyTest {
 
         // 4. Summer seat ventilation (front seats only, rear never ventilated)
         ComfortConfig passLower = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
-                ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH, ComfortConfig.POLICY_MATCH,
+                true, 25, 38, 50, true, 45,
+                ComfortConfig.POLICY_LOWER, false, ComfortConfig.POLICY_MATCH, ComfortConfig.POLICY_MATCH,
                 true, 75, 85, 95, false);
         ComfortPolicy.Plan p78 = ComfortPolicy.evaluateClimate(passLower, 78.0f, state());
         check("78 F -> driver vent low (passenger -1 = off)", "seat_vent driver low", actions(p78.actions));
@@ -106,21 +106,40 @@ public final class ComfortPolicyTest {
         dt.onSuspendCheck(601000L);   // 10 min QuickBoot STR sleep
         check("QuickBoot STR sleep gap re-arms drive trigger", true, dt.shouldTrigger("1"));
 
-        // 7. WelcomeTracker across cold boot, SCREEN_OFF/SCREEN_ON, and QuickBoot STR resume
-        ComfortPolicy.WelcomeTracker wt = new ComfortPolicy.WelcomeTracker(1000L);
-        wt.onSuspendCheck(500L, 1000L);
-        check("before delay -> false", false, wt.readyToDismiss(1500L, 800));
-        check("after 800 ms delay -> true", true, wt.readyToDismiss(1800L, 800));
-        wt.markDone();
-        check("done -> false", false, wt.readyToDismiss(3000L, 800));
-        wt.onScreenOff();
-        check("while screen off -> false", false, wt.readyToDismiss(5000L, 800));
-        wt.onScreenOn(6000L);
-        check("screen on before delay -> false", false, wt.readyToDismiss(6500L, 800));
-        check("screen on after delay -> true", true, wt.readyToDismiss(6800L, 800));
-        wt.markDone();
-        wt.onSuspendCheck(300500L, 10000L);   // QuickBoot resume without broadcast
-        check("QuickBoot STR resume re-arms welcome dismiss", true, wt.readyToDismiss(10800L, 800));
+        // Gasoline K5: ignition is independent of EV readiness, gear and display-off.
+        Map<String, String> iceDrive = state("hv.ready", "-", "gear.park", "0", "seat_state.driver", "2");
+        Map<String, String> iceStale = state("hv.ready", "-", "gear.park", "1", "seat_state.driver", "8");
+        check("gasoline ignition ON in Drive permits initial climate", true,
+                ComfortPolicy.isActiveClimateSession(iceDrive, true, 1));
+        check("gasoline ignition ON with unavailable gear permits initial climate", true,
+                ComfortPolicy.isActiveClimateSession(state("hv.ready", "-"), true, 1));
+        check("dark remote ignition ON cannot initiate gasoline climate", false,
+                ComfortPolicy.isActiveClimateSession(iceDrive, false, 1));
+        check("explicit ignition OFF rejects stale active BCM in Park", false,
+                ComfortPolicy.isActiveClimateSession(iceStale, true, 0));
+        check("unknown ignition retains legacy Park/seat-ready fallback", true,
+                ComfortPolicy.isActiveClimateSession(iceStale, true, -1));
+        check("unknown ignition outside Park remains gated", false,
+                ComfortPolicy.isActiveClimateSession(iceDrive, true, -1));
+        check("EV ready remains authoritative despite ignition mismatch", true,
+                ComfortPolicy.isActiveClimateSession(state("hv.ready", "1"), false, 0));
+        ComfortPolicy.DriveTracker ice = new ComfortPolicy.DriveTracker();
+        check("gasoline startup can be caught after shifting out of Park", true,
+                ice.shouldTrigger(iceDrive, true, 1));
+        ice.markCompleted();
+        check("display off cannot retrigger gasoline drive", false,
+                ice.shouldTrigger(iceDrive, false, 1));
+        check("screen on in same gasoline drive remains completed", false,
+                ice.shouldTrigger(iceDrive, true, 1));
+        ice.shouldTrigger(iceStale, false, 0);
+        ice.shouldTrigger(state(), false, -1);
+        ice.shouldTrigger(iceStale, false, 0);
+        check("interrupted OFF samples cannot rearm gasoline drive", false,
+                ice.shouldTrigger(iceDrive, true, 1));
+        ice.shouldTrigger(iceStale, false, 0);
+        ice.shouldTrigger(iceStale, false, 0);
+        check("two explicit OFF samples rearm despite stale seat values", true,
+                ice.shouldTrigger(iceDrive, true, 1));
 
         // 8. Plugged-in / Utility cabin sessions vs unoccupied charging, ACC-only, and remote Bluelink
         ComfortPolicy.DriveTracker pdt = new ComfortPolicy.DriveTracker();
@@ -163,7 +182,91 @@ public final class ComfortPolicyTest {
         check("seat_vent unconfirmed on '2'", false, ComfortPolicy.isActionConfirmed(driverVent, state("seat_state.driver", "2")));
         check("seat_vent confirmed on BCM vent state ('4')", true, ComfortPolicy.isActionConfirmed(driverVent, state("seat_state.driver", "4")));
 
-        // 10. Cold-boot transient vs permanent refusals & confirmed out-of-Park guard
+        // Positive command preflight preserves other controllers and requires known off.
+        check("preflight active heat at any level is satisfied", ComfortPolicy.CommandDisposition.SATISFIED,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "6"), def, null, null));
+        check("preflight conflicting ventilation is preserved even with stale heat level", ComfortPolicy.CommandDisposition.PRESERVE,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "4", "seat_heat.driver", "3"), def, null, null));
+        check("preflight conflicting heat is preserved", ComfortPolicy.CommandDisposition.PRESERVE,
+                ComfortPolicy.commandDisposition(driverVent, state("seat_state.driver", "8"), def, null, null));
+        check("preflight combined off permits heat", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "2"), def, null, null));
+        check("preflight unknown seat defers", ComfortPolicy.CommandDisposition.DEFER,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_state.driver", "15"), def, null, null));
+        check("preflight separate zero readings permit heat", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_heat.driver", "0", "seat_vent.driver", "0"), def, null, null));
+        check("preflight heating-only zero reading permits heat", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(driverHigh, state("seat_heat.driver", "0"), def, null,
+                        new OccupantSignalProbe.SeatCapabilities(0, 0, 0)));
+        check("preflight binary wheel off permits on", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(wheelOn, state("wheel_heat", "0"), def, null, null));
+        check("preflight binary wheel on needs no write", ComfortPolicy.CommandDisposition.SATISFIED,
+                ComfortPolicy.commandDisposition(wheelOn, state("wheel_heat", "1"), def, null, null));
+        check("preflight unknown wheel defers", ComfortPolicy.CommandDisposition.DEFER,
+                ComfortPolicy.commandDisposition(wheelOn, state("wheel_heat", "-"), def, null, null));
+        ComfortPolicy.Action passengerHigh = new ComfortPolicy.Action("seat_heat", "passenger", "high");
+        ComfortConfig occupancyRequired = new ComfortConfig(
+                true, 25, 38, 50, true, 45, ComfortConfig.POLICY_MATCH, true,
+                ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF, true, 75, 85, 95, false);
+        check("preflight passenger sensor lost defers", ComfortPolicy.CommandDisposition.DEFER,
+                ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired, null, null));
+        check("preflight passenger leaves cancels pending action", ComfortPolicy.CommandDisposition.PRESERVE,
+                ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired,
+                        OccupantSignalProbe.PassengerPresence.fromRaw(1, 1, 0, 0), null));
+        check("preflight confirmed passenger permits pending action", ComfortPolicy.CommandDisposition.SEND,
+                ComfortPolicy.commandDisposition(passengerHigh, state("seat_state.passenger", "2"), occupancyRequired,
+                        OccupantSignalProbe.PassengerPresence.fromRaw(2, 2, 0, 0), null));
+
+        // Observed adjustment holds survive unknown telemetry and are isolated per device.
+        ComfortPolicy.ClimateAdjustmentTracker adjustments = new ComfortPolicy.ClimateAdjustmentTracker();
+        adjustments.observe(state("wheel_heat", "0", "seat_state.driver", "2", "seat_state.passenger", "2"), true, 1);
+        check("initial off does not imply manual hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("wheel_heat", "1", "seat_state.driver", "8", "seat_state.passenger", "6"), true, 1);
+        check("off-to-on command feedback does not imply hold", false, adjustments.isHeld(driverHigh));
+        check("wheel activation alone does not imply hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("wheel_heat", "-", "seat_state.driver", "15"), true, 1);
+        check("unknown telemetry does not hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("wheel_heat", "0", "seat_state.driver", "4", "seat_state.passenger", "6"), true, 1);
+        check("observed wheel off creates hold", true, adjustments.isHeld(wheelOn));
+        check("observed driver mode change creates heat hold", true, adjustments.isHeld(driverHigh));
+        check("same driver hold also covers ventilation", true, adjustments.isHeld(driverVent));
+        check("driver/wheel holds do not affect passenger", false, adjustments.isHeld(passengerHigh));
+        adjustments.observe(state("seat_state.passenger", "7"), true, 1);
+        check("observed level change creates passenger hold", true, adjustments.isHeld(passengerHigh));
+        adjustments.observe(state("wheel_heat", "1"), true, 1);
+        check("later activation does not clear drive hold", true, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("hv.ready", "-"), false, 0);
+        adjustments.observe(state("hv.ready", "-"), false, -1);
+        adjustments.observe(state("hv.ready", "-"), false, 0);
+        check("interrupted power loss does not clear hold", true, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("hv.ready", "-"), false, 0);
+        check("two confirmed off samples clear hold", false, adjustments.isHeld(wheelOn));
+        check("new drive clears other device holds", false, adjustments.isHeld(driverVent));
+        adjustments.observe(state("wheel_heat", "1"), true, 1);
+        adjustments.observe(state("wheel_heat", "0"), true, 1);
+        adjustments.reset();
+        check("explicit poweroff clears hold", false, adjustments.isHeld(wheelOn));
+        adjustments.observe(state("seat_heat.driver", "3"), true, 1);
+        adjustments.observe(state("seat_heat.driver", "0"), true, 1);
+        check("separate uncorrelated level fallback does not infer change", false, adjustments.isHeld(driverHigh));
+
+        // Backoff applies to missing, failed and live-but-silent listeners alike.
+        check("first listener registration immediately eligible", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, false, 0L, -1L, 2500L));
+        check("failed registration cannot repeat next poll", false,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, false, 200L, 0L, 2500L));
+        check("failed registration eligible at retry deadline", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, false, 2500L, 0L, 2500L));
+        check("healthy listener never rotates just because interval elapsed", false,
+                ComfortPolicy.shouldAttemptListenerRegistration(true, true, 90000L, 0L, 2500L));
+        check("silent listener obeys ACC backoff", false,
+                ComfortPolicy.shouldAttemptListenerRegistration(true, false, 2500L, 0L, 12000L));
+        check("silent listener may retry at ACC deadline", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(true, false, 12000L, 0L, 12000L));
+        check("missing listener ignores stale reading once backoff elapsed", true,
+                ComfortPolicy.shouldAttemptListenerRegistration(false, true, 3000L, 0L, 2500L));
+
+        // 10. Cold-boot transient vs permanent refusals
         check("transient: vehicle service isn't running", false,
                 ComfortPolicy.isPermanentCommandRefusal("the vehicle service isn't running (yet)"));
         check("transient: car's service failed on boot", false,
@@ -174,15 +277,6 @@ public final class ComfortPolicyTest {
                 ComfortPolicy.isPermanentCommandRefusal("refused: the owner didn't allow wheel_heat for hmgapi-comfort"));
         check("permanent: rear seat lacks ventilation", true,
                 ComfortPolicy.isPermanentCommandRefusal("refused: the rear seats have no ventilation"));
-
-        check("cold-boot uninitialized gear/hv is NOT confirmed out of Park", false,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "-", "gear.park", "-")));
-        check("hv.ready=0 with gear.park=0 is NOT confirmed out of Park", false,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "0", "gear.park", "0")));
-        check("hv.ready=1 in Park is NOT out of Park", false,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "1", "gear.park", "1")));
-        check("hv.ready=1 with gear.park=0 IS confirmed out of Park", true,
-                ComfortPolicy.isConfirmedOutOfPark(state("hv.ready", "1", "gear.park", "0")));
 
         // 11. LoopbackServer + LoopbackClient round-trip for OCCUPANCY, CABIN_STATE, SeatCapabilities & WAKE
         final Map<String, String> liveSignals = new LinkedHashMap<String, String>();
@@ -298,11 +392,11 @@ public final class ComfortPolicyTest {
 
         // 17. Automatic passenger occupancy gating on startup climate (heat & vent)
         ComfortConfig autoPass = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
+                true, 25, 38, 50, true, 45,
                 ComfortConfig.POLICY_MATCH, true, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
         ComfortConfig alwaysPass = new ComfortConfig(
-                true, 800, true, 25, 38, 50, true, 45,
+                true, 25, 38, 50, true, 45,
                 ComfortConfig.POLICY_MATCH, false, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
 
@@ -330,8 +424,26 @@ public final class ComfortPolicyTest {
         ComfortPolicy.Plan fallbackHeat = ComfortPolicy.evaluateClimate(
                 autoPass, 22.0f, state("seat_state.driver", "2", "seat_state.passenger", "2", "wheel_heat", "0"),
                 OccupantSignalProbe.PassengerPresence.UNAVAILABLE);
-        check("unavailable sensor falls back gracefully to configured policy",
-                "seat_heat driver high | seat_heat passenger high | wheel_heat on", actions(fallbackHeat.actions));
+        check("unavailable occupancy defers passenger heat but preserves driver and wheel",
+                "seat_heat driver high | wheel_heat on", actions(fallbackHeat.actions));
+        check("unknown occupancy is reported distinctly", true,
+                fallbackHeat.summary.contains("passenger occupancy unavailable"));
+        check("unavailable occupancy defers passenger ventilation",
+                "seat_vent driver medium", actions(ComfortPolicy.evaluateClimate(
+                        autoPass, 90.0f, state(), OccupantSignalProbe.PassengerPresence.UNAVAILABLE).actions));
+        check("null occupancy also defers passenger heat",
+                "seat_heat driver high | wheel_heat on", actions(ComfortPolicy.evaluateClimate(
+                        autoPass, 22.0f, state("wheel_heat", "0"),
+                        (OccupantSignalProbe.PassengerPresence) null).actions));
+        check("metric unknown occupancy defers passenger ventilation",
+                "seat_vent driver medium", actions(ComfortPolicy.evaluateClimate(
+                        autoPass, state("outside_temp", "30.0"),
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE,
+                        OccupantSignalProbe.SeatCapabilities.ALL_EQUIPPED, true).actions));
+        check("occupancy disabled preserves unconditional passenger policy even if sensor unknown",
+                "seat_heat driver high | seat_heat passenger high | wheel_heat on",
+                actions(ComfortPolicy.evaluateClimate(alwaysPass, 22.0f, state("wheel_heat", "0"),
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE).actions));
 
         ComfortPolicy.Plan forcedHeat = ComfortPolicy.evaluateClimate(
                 alwaysPass, 22.0f, state("seat_state.driver", "2", "seat_state.passenger", "2", "wheel_heat", "0"), soloEmpty);
@@ -367,6 +479,36 @@ public final class ComfortPolicyTest {
         btSeatedStart.onSessionClimateEvaluated(autoPass, seatedUnbuckled);
         check("passenger already seated at startup does not double-fire mid-session", false,
                 btSeatedStart.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedBuckled));
+
+        // An unknown initial sensor state is pending, and only consecutive reliable samples count.
+        ComfortPolicy.PassengerBoardingTracker delayed = new ComfortPolicy.PassengerBoardingTracker();
+        delayed.onSessionClimateEvaluated(autoPass, OccupantSignalProbe.PassengerPresence.UNAVAILABLE);
+        check("unknown initial occupancy does not trigger", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true,
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE));
+        check("first recovered occupied sample waits", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedUnbuckled));
+        check("unknown sample breaks boarding debounce", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true,
+                        OccupantSignalProbe.PassengerPresence.UNAVAILABLE));
+        check("recovered occupancy must begin consecutive count again", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedUnbuckled));
+        check("two confirmed occupied samples recover deferred passenger action", true,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedUnbuckled));
+        delayed.markBoardingHandled();
+        for (int i = 0; i < 5; i++) {
+            delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, soloEmpty);
+        }
+        delayed.shouldTriggerLateBoarding(autoPass, drvSession, true,
+                OccupantSignalProbe.PassengerPresence.UNAVAILABLE);
+        delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, soloEmpty);
+        check("interrupted vacancy cannot re-arm an already handled passenger", false,
+                delayed.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedBuckled));
+        ComfortPolicy.PassengerBoardingTracker activeUnknown = new ComfortPolicy.PassengerBoardingTracker();
+        activeUnknown.onSessionClimateEvaluated(autoPass,
+                OccupantSignalProbe.PassengerPresence.UNAVAILABLE, true);
+        check("already active passenger seat with unknown sensor is preserved", false,
+                activeUnknown.shouldTriggerLateBoarding(autoPass, drvSession, true, seatedBuckled));
 
         // 20. QuickBoot plugged-in charging: CabinState push fallback, DisplayOff vs BlackScreen, and ACC -> Ignition ON
         check("DisplayOff sets avAwake=0 without mobisSleeping=1", "0/0",
@@ -515,7 +657,7 @@ public final class ComfortPolicyTest {
         check("threshold -1 F decrements ventLowF by 1", 74, def.withAdjustedThreshold(4, -1).ventLowF);
 
         ComfortConfig tiedCold = new ComfortConfig(
-                true, 800, true, 38, 38, 50, true, 45,
+                true, 38, 38, 50, true, 45,
                 ComfortConfig.POLICY_OFF, true, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
         ComfortConfig pushedUp = tiedCold.withAdjustedThreshold(0, 1);
@@ -526,7 +668,7 @@ public final class ComfortPolicyTest {
                 "37/37", pushedDown.heatHighF + "/" + pushedDown.heatMedF);
 
         ComfortConfig tightGap = new ComfortConfig(
-                true, 800, true, 25, 38, 70, true, 45,
+                true, 25, 38, 70, true, 45,
                 ComfortConfig.POLICY_OFF, true, ComfortConfig.POLICY_OFF, ComfortConfig.POLICY_OFF,
                 true, 75, 85, 95, false);
         ComfortConfig gapUp = tightGap.withAdjustedThreshold(2, 1);
@@ -680,7 +822,7 @@ public final class ComfortPolicyTest {
                 metricBoarding.summary + " -> " + actions(metricBoarding.actions));
 
         // 24. Cold-boot projection runway, silent dark-standby gating, /proc/net/tcp & public state.json
-        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, standalone) stays silent to preserve startup_notice",
+        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, standalone) stays silent during unattended remote climate",
                 true, ComfortPolicy.isSilentParkedStandby(false, 6, 1, 1));
         check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, with standby marker) stays silent",
                 true, ComfortPolicy.isSilentParkedStandby(true, 6, 1, 1));
@@ -696,7 +838,7 @@ public final class ComfortPolicyTest {
                 true, ComfortPolicy.isSilentParkedStandby(false, 1, 1, 0));
         check("Silent standby: Micom DELAY_MODE (6) with unknown screen (-1) is silent",
                 true, ComfortPolicy.isSilentParkedStandby(false, 6, -1, 0));
-        check("Silent standby: Micom DELAY_MODE (6) with confirmed awake screen (0) allows welcome dismiss",
+        check("Silent standby: Micom DELAY_MODE (6) with confirmed awake screen (0) allows cabin polling",
                 false, ComfortPolicy.isSilentParkedStandby(false, 6, 0, 0));
         check("Silent standby: normal driver entry (power=1, mobisSleeping=0, ignOn=0) is active",
                 false, ComfortPolicy.isSilentParkedStandby(false, 1, 0, 0));
@@ -821,6 +963,95 @@ public final class ComfortPolicyTest {
         check("SettingsSyncGuard: onPause immediate flush makes pending save due immediately",
                 0L, guard.msUntilNextSave(6_020L));
 
+        // Watchdog configuration and scheduling.
+        ComfortConfig wc = def.withWatchdog(true, 5);
+        check("watchdog defaults off at five minutes", "false/5", def.watchdogEnabled + "/" + def.watchdogMinutes);
+        check("watchdog min clamp", 1, wc.withWatchdog(true, -1).watchdogMinutes);
+        check("watchdog max clamp", 10, wc.withWatchdog(true, 99).watchdogMinutes);
+        ComfortConfig copied = wc.withWatchdog(true, 7).withWheelEnabled(false)
+                .withAdjustedThreshold(0, 1, true).withAdjustedThreshold(4, 1, false).withDefaultThresholds();
+        check("watchdog survives UI copies", "true/7", copied.watchdogEnabled + "/" + copied.watchdogMinutes);
+        ComfortPolicy.TemperatureWatchdog tw = new ComfortPolicy.TemperatureWatchdog();
+        Map<String,String> t60 = state("outside_temp_f", "60");
+        Map<String,String> t49 = state("outside_temp_f", "49");
+        tw.seed(1000L, wc, false, t60);
+        check("watchdog not due before five minutes", null, tw.check(300999L, wc, false, t49, true));
+        check("inactive cabin does not check", null, tw.check(301000L, wc, false, t49, false));
+        ComfortPolicy.TemperatureWatchdog.Check firstCheck = tw.check(301000L, wc, false, t49, true);
+        check("changed temperature due", true, firstCheck != null && firstCheck.changed && firstCheck.previousTemp == 60f);
+        check("invalid temperature does not evaluate", null, tw.check(601000L, wc, false, state(), true));
+        ComfortPolicy.TemperatureWatchdog.Check sameCheck = tw.check(901000L, wc, false, t49, true);
+        check("unchanged after invalid skips", true, sameCheck != null && !sameCheck.changed);
+        check("disabled watchdog never checks", null, tw.check(1201000L, def, false, t60, true));
+        check("re-enabled watchdog arms", null, tw.check(1201000L, wc, false, t60, true));
+        check("interval adjustment rearms", null, tw.check(1261000L, wc.withWatchdog(true, 1), false, t49, true));
+        ComfortPolicy.TemperatureWatchdog.Check dueCheck = tw.check(1321000L, wc.withWatchdog(true, 1), false, t49, true);
+        check("one minute interval works", true, dueCheck != null && dueCheck.changed);
+        ComfortPolicy.TemperatureWatchdog.Check unitCheck = tw.check(1381000L, wc.withWatchdog(true, 1), true, state("outside_temp", "9"), true);
+        check("unit change invalidates prior temperature", true, unitCheck != null && unitCheck.changed && Float.isNaN(unitCheck.previousTemp));
+        check("unchanged band skips writes", "", actions(ComfortPolicy.evaluateWatchdog(wc,
+                state("outside_temp_f", "23"), soloEmpty, null, false, 24f).actions));
+        check("crossing heating threshold sends changed target", "seat_heat driver low",
+                actions(ComfortPolicy.evaluateWatchdog(wc, t49, soloEmpty, null, false, 60f).actions));
+        check("crossing wheel threshold does not repeat seat target", "wheel_heat on",
+                actions(ComfortPolicy.evaluateWatchdog(wc, state("outside_temp_f", "44"), soloEmpty, null, false, 46f).actions));
+        check("neutral band never issues off", "", actions(ComfortPolicy.evaluateWatchdog(wc, t60, soloEmpty, null, false, 20f).actions));
+        check("active opposite mode preserved", "", actions(ComfortPolicy.evaluateWatchdog(wc,
+                state("outside_temp_f", "49", "seat_state.driver", "4"), soloEmpty, null, false, 60f).actions));
+        // Initial command recovery is independent of the optional temperature watchdog.
+        ComfortPolicy.InitialRecovery recovery = new ComfortPolicy.InitialRecovery();
+        long recoveryGeneration = recovery.begin(1000L, def, false);
+        List<ComfortPolicy.Action> unresolved = java.util.Collections.singletonList(driverHigh);
+        recovery.update(recoveryGeneration, unresolved);
+        check("startup recovery queues only unresolved actions", true, recovery.isPending());
+        check("startup recovery does not run before interval", 0, recovery.take(15999L, def, false, true).size());
+        check("startup recovery works with watchdog disabled", 1, recovery.take(16000L, def, false, true).size());
+        check("recovery dequeue prevents duplicate dispatch", 0, recovery.take(16000L, def, false, true).size());
+        for (int n = 2; n <= 5; n++) {
+            recovery.update(recoveryGeneration, unresolved);
+            check("recovery round " + n, 1, recovery.take(1000L + n * 15000L, def, false, true).size());
+        }
+        recovery.update(recoveryGeneration, unresolved);
+        check("sixth recovery round is not allowed", 0, recovery.take(91000L, def, false, true).size());
+        long expired = recovery.begin(1000L, def, false);
+        recovery.update(expired, unresolved);
+        check("recovery expires at two minutes", 0, recovery.take(121000L, def, false, true).size());
+        long cancelled = recovery.begin(1000L, def, false);
+        recovery.update(cancelled, unresolved);
+        check("inactive cabin cancels recovery", 0, recovery.take(16000L, def, false, false).size());
+        recovery.update(cancelled, unresolved);
+        check("old generation cannot resurrect cancelled recovery", false, recovery.isPending());
+        long changedCfg = recovery.begin(1000L, def, false);
+        recovery.update(changedCfg, unresolved);
+        check("settings replacement cancels recovery", 0, recovery.take(16000L, def.withWheelEnabled(false), false, true).size());
+        long changedUnit = recovery.begin(1000L, def, false);
+        recovery.update(changedUnit, unresolved);
+        check("unit change cancels recovery", 0, recovery.take(16000L, def, true, true).size());
+        // A display-only sleep is not a new drive; dark activation still requires an established session.
+        Map<String, String> darkIce = state("hv.ready", "-", "gear.park", "0");
+        check("dark ignition alone cannot initiate climate", false,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, 1, false));
+        check("completed gasoline drive continues with display off", true,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, 1, true));
+        check("unknown ignition cannot continue dark gasoline drive", false,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, -1, true));
+        check("off ignition cannot continue dark gasoline drive", false,
+                ComfortPolicy.isContinuingClimateSession(darkIce, false, 0, true));
+        ComfortPolicy.DriveTracker sessionGuard = new ComfortPolicy.DriveTracker();
+        long staleSession = sessionGuard.generation();
+        sessionGuard.onPowerOff();
+        check("poweroff invalidates in-flight session", false, sessionGuard.isCurrent(staleSession));
+        check("cancelled startup cannot mark new drive complete", false, sessionGuard.markCompleted(staleSession));
+        check("cancelled startup leaves drive incomplete", false, sessionGuard.isCompleted());
+        long liveSession = sessionGuard.generation();
+        check("current startup can complete", true, sessionGuard.markCompleted(liveSession));
+        sessionGuard.onSuspendCheck(100L);
+        sessionGuard.onSuspendCheck(3200L);
+        check("suspend invalidates old session", false, sessionGuard.isCurrent(liveSession));
+        long wokeSession = sessionGuard.generation();
+        sessionGuard.onWakeSeqCheck(1L);
+        sessionGuard.onWakeSeqCheck(2L);
+        check("wake sequence invalidates old session", false, sessionGuard.isCurrent(wokeSession));
         System.exit(fail);
     }
 }
