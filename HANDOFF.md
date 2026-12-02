@@ -1,3 +1,17 @@
+# Comfort 2.0.0 — release versioning correction
+
+2026-12-01. Owner explicitly drops RC labels. First full release 2.0.0; subsequent fixes 2.0.n. Track unpublished work by SHA and CI run; full releases only, no prerelease suffix. No tag, publication, runtime or signing changes here. Prior SDK checkpoint CI 46719936962 observed completed / success. New documentation checkpoint CI pending. Next work unchanged: verify CI and backend audit.
+
+---
+
+# Comfort 2.0.0 — initial baseline checkpoint
+
+2026-12-01. Branch 2.0.0 created directly from verified fork 1.2.0 cd1edc5474847032660fa406f90c55adc30dc0f8 (CI 46518952267 passed). Target 2.0.0, not 3.0.0; no RC suffixes. See [development specification](DEVELOPMENT_PLAN.md) for approved UI and staged requirements. Steering wheel strictly on/off in UI, policy and readback, no multi-stage display.
+
+Upstream v1.2.0 c2cb025b89adb2fa27301aa3d6e545fa10fabe02 is one commit from v1.1.11; mostly standalone Nemesis runtime/packaging. Selectively adopt official HMG-API 1.1.0 release SDK with published upstream pin, matching reusable CI workflow, and enable 2.0.0 pushes. Release SDK also matches build.sh's existing version/checksum loader. Remaining upstream changes require individual audit (standby marker removal, receiver behavior and shared lifecycle). Do not merge standalone command transport or packaging. Existing legacy Nemesis wrapper remains inherited pending HMG-only packaging cleanup. No runtime Java, manifest, signing or publication changes in this checkpoint; APK/mod still 1.2.0 until release metadata stage. Manual signing stays gated to 1.2. CI for new commit pending. OEM assets not copied; confirm actual runtime paths and permitted use. Next: verify CI, audit upstream runtime changes and ignition/telemetry safety. No vehicle testing.
+
+---
+
 # Comfort — manual signing gate correction
 
 Prior abc68c7 CI 46518465213 passed but static inspection found tag-only version gate left in manual workflow. Correct to exact 1.2.0 on 1.2; require owner-retained APP_KEY_P12 even for clean APK certificate migration so CI cannot generate a throwaway production APK key. No runtime changes. New CI pending; owner signing not executed. Existing historical clean-install input is superseded.
