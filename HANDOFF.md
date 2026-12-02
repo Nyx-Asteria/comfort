@@ -1,3 +1,26 @@
+# Comfort 2.0.0 — final source checkpoint
+
+2026-12-02. Owner requests finalization. Final icon checkpoint 6f6d38c CI 46831143074 passed. Consolidated 37 development commits after retained 1.2 baseline cd1edc5 into seven meaningful checkpoints, with original history preserved at archive/2.0.0-pre-consolidation (6f6d38c). The six intermediate trees are identical to earlier CI-green development snapshots; final tree preserves all final runtime and artwork and adds documentation and signing CI gate. No runtime changes. Exact consolidated-head CI required. Owner-key signing and publication pending; GitHub connection cannot dispatch workflow or create release. No keys inspected. See RELEASE_NOTES.md, SIGNING_HANDOFF.md and docs/release-validation.md. Physical vehicle testing pending. OEM backgrounds/fonts deferred. Future Genesis black/charcoal and muted copper-orange theme recorded in docs/application-themes.md per owner screenshot; not implemented in 2.0.0.
+
+Consolidated checkpoints (old → new):
+- 55a80de → c891dc5: SDK/baseline
+- b00d1ef → 4d187e9: cabin sessions and recovery
+- 9c2523a → 10d9f20: native UI/watchdog/emulator
+- 8980058 → ca4f625: resource research
+- 500480f → f6b9f14: upstream standby and packaging
+- 198d504 → 8d23e54: theme profiles and diagnostics
+- 6f6d38c → final checkpoint (this commit)
+
+Historical handoff below; superseded plans do not override this section.
+
+---
+
+# Comfort 2.0.0 — approved launcher artwork
+
+2026-12-02. Owner approves transparent three-blade fan and orange circular ring (DOST review passed), requests 99×99 and official HMG-API icon conversion. Retain original colored 99×99 source in artwork/comfort-source.png. Used the stock v1.1.0 mkicon.sh implementation, default 58 px glyph; source normalized to centered 83 px content with low-alpha noise removed before resizing. Four exact generated PNG blobs verified by Git object SHA. As designed by upstream, mkicon replaces source orange/blue with stock cyan-purple day/night gradients and gray disabled variants; no opaque background. Replace all four manifest-referenced icons and APK day/night drawable resources. Latest functional CI 46797419692 passed; new CI pending. No runtime changes, no signing/release, no history rewrite. Owner's earlier separate icon work is superseded for Comfort only by explicit request; no other repos changed. Remaining visual approval of final launcher appearance and physical validation, then consolidation and signing.
+
+---
+
 # Comfort 2.0.0 — simplify Advanced and centralize diagnostics
 
 2026-12-01. Theme commit 3dd6d9d CI 46793793927 passed all three; owner screenshot confirms Hyundai Dark and Kia rear-seat layout. Owner requests removal of pictured Advanced diagnostic/status/reset rows and logging in HMG-API. Advanced now only theme, watchdog enable and interval; also removed redundant watchdog status immediately above screenshot. No climate behavior changes. HMG-API pinned v1.1.0 LogsTab reads shared tag HMG-API and prefix [hmgapi-comfort]; ProblemPage records allowed logcat and exports USB report to HMG-API reports. Existing diagnostics_enabled remains false by default and strictly gated on published Boolean consent. Both app and daemon use centralized tag, bounded single-line/dedup filter; removed private journal/export/mount helpers and storage permission/ComfortLogs registration. No automatic report capture, no migration/deletion of old private files, old journals no longer accessible from Comfort UI. Central report may include other allowed system/mod diagnostics, retention managed by HMG-API. No upstream modifications. Updated tests/docs; CI pending; on-device log capture/report still needs verification. Icons untouched, no signing or history rewrite.

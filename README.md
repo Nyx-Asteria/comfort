@@ -8,7 +8,7 @@ Automatically warms seats across three winter temperature tiers and switches the
 
 ---
 
-## Nyx fork — 2.0.0 development
+## Nyx fork — 2.0.0
 
 Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstream 1.2.0 (stable SDK and vehicle-driven standby). Adds the optional version-1 projection threshold provider for compatible Nyx CarPlay Ultra builds; Comfort retains validation, persistence and automation. No new vehicle validation claimed. Upstream attribution and AGPL-3.0 license retained.
 
@@ -16,7 +16,7 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
 
 - **3-Tier Cold-Weather Seat Heating & Binary Steering Wheel Heating**
   - Automatic **Metric (`°C`) & Imperial (`°F`) Vehicle Unit Support**: detects your car's active temperature unit setting (`°C` or `°F`) automatically, displays live outside temperature and seasonal spectrum ranges in your preferred unit, and steps thresholds in whole `1 °C` or `1 °F` increments (defaults: `≤ -4 °C` / `25 °F` → L3, `≤ 3 °C` / `38 °F` → L2, `≤ 10 °C` / `50 °F` → L1, plus independent **Steering Wheel Heat** at `≤ 7 °C` / `45 °F`).
-  - Activates on confirmed **gasoline ignition / EV Ready** drive starts and during **plugged-in / charging / Utility Mode** cabin sessions when you enter **Ignition ON** (`Start` without brake while tethered, shown as `Charge · ON`)—while distinguishing unpowered **ACC** standby (`Charge · ACC`) and staying completely silent during unoccupied overnight charging or dark-screen remote Bluelink wakes.
+  - Activates on confirmed **gasoline ignition / EV Ready** drive starts and during **plugged-in / charging / Utility Mode** cabin sessions when you enter **Ignition ON** (`Start` without brake while tethered, shown as `Charge · ON`)—while distinguishing unpowered **ACC** standby (`Charge · ACC`) and designed to stay silent during unoccupied overnight charging or dark-screen remote Bluelink wakes (vehicle verification pending).
   - Includes a dedicated UID-1000 `DATC` / `BCM` Binder push bridge so live outside temperature (`°C` and `°F`) and steering wheel heat recover immediately on QuickBoot wakes while plugged in and charging, ignores raw `-40` pre-CAN wake sentinels, verifies seat/wheel state closed-loop against BCM/VR, and conservatively preserves observed active modes and adjustments.
 - **3-Tier Warm-Weather Front Seat Ventilation**
   - Automatic summer seat cooling thresholds (`1 °C` or `1 °F` increments) for **Level 3**, **Level 2**, and **Level 1** front ventilation (defaults: `≥ 35 °C` / `95 °F` → L3, `≥ 29 °C` / `85 °F` → L2, `≥ 24 °C` / `75 °F` → L1) on vehicles equipped with ventilated seats—automatically hidden on trims without ventilated seats.
@@ -27,7 +27,7 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
   - **Rear Heated Seats Policy** (`Off`, `-1 Step`, or `Match` up to 2 rear levels) on vehicles equipped with rear seat heaters.
 - **Optional Temperature Watchdog** — off by default; checks every 5 minutes (1–10 adjustable). Skips unchanged temperature; changed temperature evaluates exact target levels, modes and off, taking priority over manual levels when enabled. Initial startup, late boarding and bounded initial recovery remain independent.
 - **Opt-in diagnostics** — off by default. Comfort messages go to HMG-API Logs; export through its explicit problem-report workflow.
-- **Native Kia-style interface (development)** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and Advanced watchdog settings. OEM SystemUI retains status-bar ownership. OEM background and typography are deferred. Approved temporary icon transfer is pending. Existing app identity and settings provider remain unchanged.
+- **Native-style interface** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and a simplified Advanced page with watchdog and three persistent application themes (Kia, Hyundai Light, Hyundai Dark). OEM SystemUI retains status-bar ownership. OEM background and typography are deferred. Launcher artwork uses an approved three-blade fan glyph with stock HMG-API day/night and disabled variants. Existing app identity and settings provider remain unchanged.
 
 ---
 
@@ -41,7 +41,7 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
 
 ## Installation
 
-Install HMG-API first. Intended 2.0.0 distribution (not yet published):
+Install HMG-API first. 2.0.0 distribution (publication pending owner-key signing):
 
 | Release asset | Use |
 |---|---|
@@ -104,3 +104,7 @@ Historical upstream signer: `28ad71e0-07c0-8e61-8bf3-380cc71f9280` (`lemoyneiv`)
 Licensed under **[GNU AGPL-3.0](LICENSE)**. Built on **[Open-HMG/HMG-API](https://github.com/Open-HMG/HMG-API)**.
 
 Not affiliated with or endorsed by Hyundai, Kia, or Genesis. Modifying your vehicle's infotainment head unit is at your own risk.
+
+## Release notes and validation
+
+See [2.0.0 release notes](RELEASE_NOTES.md), [vehicle test guide](docs/release-validation.md) and [emulator guide](docs/emulator.md).
