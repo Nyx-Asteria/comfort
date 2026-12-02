@@ -1,7 +1,7 @@
 {
   "id": "hmgapi-comfort",
   "name": "Comfort",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "hmgapi": ">=1.0.0",
   "authors": [
     "lemoyneiv"

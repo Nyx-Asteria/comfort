@@ -37,7 +37,7 @@ has "apk contains CabinPushBridge" "Ldev/lemoyne/comfort/CabinPushBridge;" "$DEX
 check "apk omits removed ComfortUsbExporter" no "$(echo "$DEX_STRINGS" | grep -q 'Ldev/lemoyne/comfort/ComfortUsbExporter;' && echo yes || echo no)"
 check "manifest omits BOOT_COMPLETED broadcast wake" no "$(grep -q 'BOOT_COMPLETED' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
 has "apk bundles HmgApi client" "Lhmgapi/client/HmgApi;" "$DEX_STRINGS"
-for forbidden in EmulatorBackend EmulatorVehicle EmulatorReceiver; do
+for forbidden in EmulatorBackend EmulatorVehicle EmulatorReceiver StandaloneVehicleBridge; do
     check "production APK excludes $forbidden" no "$(echo "$DEX_STRINGS" | grep -Fq "Ldev/lemoyne/comfort/$forbidden;" && echo yes || echo no)"
 done
 check "production manifest excludes emulator receiver" no "$(grep -Eq 'EmulatorReceiver|dev.lemoyne.comfort.emulator' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
@@ -63,6 +63,7 @@ check "plan has zero problems" no "$(echo "$out" | grep -q '^problem ' && echo y
 
 eng apply
 check "engine apply succeeds" 0 "$rc"
+check "no legacy installer launch script staged" no "$(test -f "$B/open.sh" && echo yes || echo no)"
 has "mod published as on" "1 of 1 mods on" "$out"
 has "mod in public state.json" '"hmgapi-comfort"' "$(cat "$R/data/hmgapi/public/state.json")"
 has "Comfort diagnostic USB registered" "hmgapi-comfort ComfortLogs" "$(cat "$R/data/hmgapi/state/usb.txt")"
