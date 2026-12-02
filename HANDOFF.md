@@ -1,3 +1,27 @@
+# Comfort 2.0.0 — release scope: OEM background and typography deferred
+
+2026-12-01. Owner explicitly defers authentic OEM background and typography/font integration to a later 2.0.x patch; neither blocks 2.0.0 development, signing, or release. Retain approved six-page adaptive layout, existing gradient and system typeface. Firmware Dumper 1.1.1 remains the future collection vehicle for missing framework/font assets; do not require its installation/capture before 2.0.0. Preserve existing private APK inventory evidence; no need for more OEM background/font investigation in this release cycle. Launcher icon remains a separate open visual task unless owner defers it. Next priority: persistent low-noise diagnostic logging and USB export, outstanding passenger boarding/watchdog coexistence and final emulator regression, production packaging and parked vehicle validation. No runtime or companion changes, no publication.
+
+---
+
+# Comfort 2.0.0 — firmware collection version correction
+
+2026-12-01. Owner clarified patch increment from latest firmware dumper version. Firmware-Dump 1.1.1 (branch 1.1, f423e148d7ebc06d051ada016524223718b2d05e) supersedes the 1.0.1 checkpoint below; retains all 1.1.0 behavior and adds the same missing OEM framework/fonts targets. CI and signing pending; no new vehicle capture. Use 1.1.1, not 1.0.1, for next authorized collection. Prior branch preserved, no Comfort runtime change.
+
+---
+
+# Comfort 2.0.0 — missing OEM assets queued in Firmware Dumper 1.0.1
+
+2026-12-01. Owner currently has no HMG-API installed; requested missing files added to firmware dumper 1.0 patch line. Firmware-Dump branch 1.0 commit 7fad68bf1b1af5ee09ca16b7122fffe65ec6ec3a adds framework-res.apk, exact candidate system/vendor font XML configuration and bounded nonrecursive /system/fonts and /vendor/fonts discovery (TTF/OTF/TTC). Existing 37 baseline hash skips retained. Existing Settings and launcher APK/ODEX archive files not newly requested. CI 46772595585 and 46772595168 pending at checkpoint; unsigned candidate, no device capture yet. Separate 1.1 branch untouched. Await next authorized USB capture for missing resource evidence; continue existing APK research meanwhile. Comfort source unchanged.
+
+---
+
+# Comfort 2.0.0 — OEM resource inventory evidence
+
+2026-12-01. Recovered approved layout source 9c2523a; verified CI 46769646778 passed. Owner-authorized targeted private LFS inventory run 46770722361 completed with all five size/SHA-256 checks and resource table dumps successful, zero failures. GeneralSettings com.android.generalsettings default/Arabic setting_tab_content.xml uses drawable/main_bg (0x7f0200bc, XML); separate co_bg_main PNG exists. Settings_W com.android.settings references framework drawables 0x01080110 and 0x01080112. ThemeSettings tab references 0x7f020097. Launcher com.android.launcher3 contains assets/fonts/CubeN.ttf, but Settings actual typeface is not established. Archive contains neither framework-res.apk nor system font configuration. Private research second-pass commit d676577ed61bd64c6ce3321affe073a84ea958f8 traces exact XML/resource mappings and PNG dimensions; execution unverified at checkpoint. Retain gradient and system font pending evidence; no OEM bytes bundled, no layout or policy change, no release. Next inspect second-pass logs and integrate only verified installed-resource lookups with fallback. Then persistent logging/USB and outstanding passenger boarding/watchdog regression.
+
+---
+
 # Comfort 2.0.0 — approved adaptive General layout
 
 2026-12-01. Prior 6365ea5 CI 46755637714 passed all three jobs; owner completed guided emulator validation, then approved all UI and corrected rear layout. General keeps front row and centers rear row in same right column, enlarges temperature and lowers spectrum only when rear seats present, removes visible device state labels while retaining spoken state/occupancy and differentiates unknown via hollow bars. No other UI or climate policy changes. Background next: exact private APK paths found but connector returns LFS pointers only, so cannot inspect bytes or verify resource ID. Need local resource inventory; fallback retained. No proprietary assets copied, no release or companion changes. CI pending; next actual emulator layout verification plus background investigation. Prior passenger boarding/watchdog coexistence regression remains outstanding.
