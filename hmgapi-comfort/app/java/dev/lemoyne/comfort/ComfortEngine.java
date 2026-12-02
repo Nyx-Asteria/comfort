@@ -29,7 +29,6 @@ public final class ComfortEngine {
     private static final String MOD_ID = "hmgapi-comfort";
     private static final String HW_PREFS = "comfort_hw_caps";
     private static final File STATE_FILE = new File("/data/hmgapi/public/state.json");
-    private static final File OPENLINK_BT_FILE = new File("/dev/.openlink-bt");
     private static final long COLD_BOOT_UPTIME_GUARD_MS = 26_000L;
     static final String[] READ_KEYS = {
         "hv.ready", "gear.park", "charging", "outside_temp_f", "outside_temp", "wheel_heat",
@@ -659,9 +658,8 @@ public final class ComfortEngine {
                 boolean darkStandby = !uiForeground
                         && !forceClimateRun
                         && !"1".equals(lastReadings.get("hv.ready"))
-                        && (OPENLINK_BT_FILE.isFile()
-                                || (!mobisAwake && !isDisplayOn()
-                                    && !(driveTracker.isCompleted() && lastCabinState.ignOn == 1)));
+                        && !mobisAwake && !isDisplayOn()
+                        && !(driveTracker.isCompleted() && lastCabinState.ignOn == 1);
                 if (darkStandby) {
                     waitQuietly(15_000L);
                     continue;

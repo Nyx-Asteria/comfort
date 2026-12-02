@@ -28,7 +28,6 @@ public final class CabinDaemon {
     private static final String MOD_ID = "hmgapi-comfort";
     private static final File STATE_FILE = new File("/data/hmgapi/public/state.json");
     private static final File WAKE_FILE = new File("/data/hmgapi/public/wake");
-    private static final File OPENLINK_BT_FILE = new File("/dev/.openlink-bt");
 
     private static Method getPropMethod;
     private static Object cachedAm;
@@ -90,8 +89,7 @@ public final class CabinDaemon {
                 int ms = p == null ? -1 : p.readMobisSleepingFast();
                 int ign = p == null ? -1 : p.readIgnStatusFast();
                 int pwr = p == null ? -1 : p.readPowerStatusFast();
-                boolean silentNow = ComfortPolicy.isSilentParkedStandby(
-                        OPENLINK_BT_FILE.isFile(), pwr, ms, ign);
+                boolean silentNow = ComfortPolicy.isSilentParkedStandby(pwr, ms, ign);
 
                 if (ms == 0 || ms == 1) {
                     if (lastMobisSleeping == 1 && ms == 0) {
@@ -173,7 +171,7 @@ public final class CabinDaemon {
         int pwr = p == null ? -1 : p.readPowerStatusFast();
         int ms = p == null ? -1 : p.readMobisSleepingFast();
         int ign = p == null ? -1 : p.readIgnStatusFast();
-        return ComfortPolicy.isSilentParkedStandby(OPENLINK_BT_FILE.isFile(), pwr, ms, ign);
+        return ComfortPolicy.isSilentParkedStandby(pwr, ms, ign);
     }
 
     private static boolean startComfortServiceDirect(String action) {
