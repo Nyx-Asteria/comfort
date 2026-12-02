@@ -167,6 +167,27 @@
       "default": false,
       "title": "Diagnostic logging",
       "description": "Opt in to Comfort troubleshooting messages. Off by default; does not affect live climate control."
+    },
+    {
+      "key": "app_theme",
+      "type": "choice",
+      "default": "kia",
+      "title": "Application theme",
+      "description": "Appearance only; Hyundai Light and Dark are fixed modes, Kia follows the head-unit day/night mode.",
+      "options": [
+        {
+          "value": "kia",
+          "title": "Kia"
+        },
+        {
+          "value": "hyundai_light",
+          "title": "Hyundai Light"
+        },
+        {
+          "value": "hyundai_dark",
+          "title": "Hyundai Dark"
+        }
+      ]
     }
   ]
 }

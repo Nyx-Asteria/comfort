@@ -41,7 +41,7 @@ final class ComfortSettingsJson {
                     j.optInt("vent_low_c", ComfortConfig.fToC(ventLowF)),
                     j.optInt("vent_med_c", ComfortConfig.fToC(ventMedF)),
                     j.optInt("vent_high_c", ComfortConfig.fToC(ventHighF)))
-                    .withWatchdog(watchdogEnabled, watchdogMinutes).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled")));
+                    .withWatchdog(watchdogEnabled, watchdogMinutes).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled"))).withAppTheme(j.optString("app_theme", AppTheme.KIA));
         }
         return new ComfortConfig(
 
@@ -50,7 +50,7 @@ final class ComfortSettingsJson {
                 passengerPolicy, passengerAutoDetect,
                 rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF,
-                toastOnApply).withWatchdog(watchdogEnabled, watchdogMinutes).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled")));
+                toastOnApply).withWatchdog(watchdogEnabled, watchdogMinutes).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled"))).withAppTheme(j.optString("app_theme", AppTheme.KIA));
     }
 
     public static JSONObject toJson(ComfortConfig c) throws JSONException {
@@ -73,6 +73,7 @@ final class ComfortSettingsJson {
         j.put("watchdog_enabled", c.watchdogEnabled);
         j.put("watchdog_minutes", c.watchdogMinutes);
         j.put("diagnostics_enabled", c.diagnosticsEnabled);
+        j.put("app_theme", c.appTheme);
         j.put("heat_high_c", c.heatHighC);
         j.put("heat_med_c", c.heatMedC);
         j.put("heat_low_c", c.heatLowC);

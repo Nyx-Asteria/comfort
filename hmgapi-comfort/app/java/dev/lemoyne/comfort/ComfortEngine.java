@@ -1072,7 +1072,7 @@ public final class ComfortEngine {
             DiagnosticLog.i(TAG, "[hmgapi-comfort] watchdog skipped (" + result + ")");
             return;
         }
-        if (config != cfg || !config.watchdogEnabled || !running) {
+        if (!config.sameOperationalSettings(cfg) || !config.watchdogEnabled || !running) {
             temperatureWatchdog.complete(check, "Cancelled (settings or worker changed)");
             return;
         }
@@ -1127,7 +1127,7 @@ public final class ComfortEngine {
                 sleepQuietly(2000);
                 continue;
             }
-            if (!running || config != plannedConfig || !driveTracker.isCurrent(sessionToken)
+            if (!running || !config.sameOperationalSettings(plannedConfig) || !driveTracker.isCurrent(sessionToken)
                     || (singleRound && !initialRecovery.current(recoveryToken))
                     || !ComfortPolicy.isContinuingClimateSession(
                     lastReadings, isScreenInteractive(preflight), preflight.ignOn, driveTracker.isCompleted())) {
@@ -1137,7 +1137,7 @@ public final class ComfortEngine {
             boolean waitingOwner = false;
             List<ComfortPolicy.Action> candidates = new ArrayList<ComfortPolicy.Action>();
             for (ComfortPolicy.Action act : pending) {
-                if (!running || config != plannedConfig || !driveTracker.isCurrent(sessionToken)
+                if (!running || !config.sameOperationalSettings(plannedConfig) || !driveTracker.isCurrent(sessionToken)
                         || (singleRound && !initialRecovery.current(recoveryToken))) return false;
                 if (!watchdogRound && !explicitManualCheck && adjustmentTracker.isHeld(act)) {
                     DiagnosticLog.i(TAG, "[hmgapi-comfort] preserving observed adjustment: " + act);
@@ -1166,7 +1166,7 @@ public final class ComfortEngine {
                                 act.command, act.target, ComfortPolicy.fallbackTwoStep(act.level));
                         try {
                             if (!running || !driveTracker.isCurrent(sessionToken)
-                                    || config != plannedConfig) return false;
+                                    || !config.sameOperationalSettings(plannedConfig)) return false;
                             api.command(actual.command, actual.args());
                             candidates.add(actual);
                         } catch (HmgApi.HmgApiException e2) {
@@ -1237,7 +1237,7 @@ public final class ComfortEngine {
                 pending = candidates;
             }
         }
-        if (singleRound && running && config == plannedConfig && driveTracker.isCurrent(sessionToken))
+        if (singleRound && running && config.sameOperationalSettings(plannedConfig) && driveTracker.isCurrent(sessionToken))
             initialRecovery.update(recoveryToken, pending);
         return pending.isEmpty() && !hadPermanentRefusal;
     }

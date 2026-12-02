@@ -962,7 +962,7 @@ public final class ComfortPolicy {
 
         public synchronized List<Action> take(long now, ComfortConfig cfg, boolean metric, boolean active) {
             if (config == null) return Collections.emptyList();
-            if (!active || cfg != config || metric != this.metric || !cfg.climateEnabled
+            if (!active || !config.sameOperationalSettings(cfg) || metric != this.metric || !cfg.climateEnabled
                     || now >= deadline || rounds == 0) {
                 reset();
                 return Collections.emptyList();

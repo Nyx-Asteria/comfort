@@ -25,6 +25,7 @@ check "only central diagnostic sink uses android Log" yes "$(python3 -c 'import 
 check "no OpenLink marker in APK" no "$(echo "$DEX_STRINGS" | grep -Fq '/dev/.openlink-bt' && echo yes || echo no)"
 has "apk contains CabinDaemon" "Ldev/lemoyne/comfort/CabinDaemon;" "$DEX_STRINGS"
 has "apk contains MainActivity" "Ldev/lemoyne/comfort/MainActivity;" "$DEX_STRINGS"
+has "apk contains reusable AppTheme" "Ldev/lemoyne/comfort/AppTheme;" "$DEX_STRINGS"
 has "apk contains KiaUi" "Ldev/lemoyne/comfort/KiaUi;" "$DEX_STRINGS"
 has "apk contains KiaControls" "Ldev/lemoyne/comfort/KiaControls" "$DEX_STRINGS"
 has "apk contains CabinDisplay" "Ldev/lemoyne/comfort/CabinDisplay;" "$DEX_STRINGS"
@@ -86,12 +87,12 @@ eng apply
 check "setting override applies cleanly" 0 "$rc"
 has "public state reflects passenger_policy match" '"match"' "$(cat "$R/data/hmgapi/public/state.json")"
 has "public state exposes passenger_auto_detect setting" '"passenger_auto_detect"' "$(cat "$R/data/hmgapi/public/state.json")"
-check "legacy settings inherit diagnostics off and watchdog off" yes "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["mods"]["hmgapi-comfort"]["settings"]; print("yes" if s["diagnostics_enabled"] is False and s["watchdog_enabled"] is False and s["heat_high_f"]==28 else "no")' "$R/data/hmgapi/public/state.json")"
+check "legacy settings inherit diagnostics off and watchdog off" yes "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["mods"]["hmgapi-comfort"]["settings"]; print("yes" if s["diagnostics_enabled"] is False and s["watchdog_enabled"] is False and s["heat_high_f"]==28 and s["app_theme"]=="kia" else "no")' "$R/data/hmgapi/public/state.json")"
 
-printf '{"diagnostics_enabled":true,"watchdog_enabled":true,"watchdog_minutes":7,"heat_high_f":28}' > "$R/data/hmgapi/settings/hmgapi-comfort.json"
+printf '{"diagnostics_enabled":true,"watchdog_enabled":true,"watchdog_minutes":7,"heat_high_f":28,"app_theme":"hyundai_light"}' > "$R/data/hmgapi/settings/hmgapi-comfort.json"
 eng apply
 check "explicit opt-in settings apply" 0 "$rc"
-check "published opt-in is Boolean true" yes "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["mods"]["hmgapi-comfort"]["settings"]; print("yes" if s["diagnostics_enabled"] is True and s["watchdog_enabled"] is True and s["watchdog_minutes"]==7 else "no")' "$R/data/hmgapi/public/state.json")"
+check "published opt-in is Boolean true" yes "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["mods"]["hmgapi-comfort"]["settings"]; print("yes" if s["diagnostics_enabled"] is True and s["watchdog_enabled"] is True and s["watchdog_minutes"]==7 and s["app_theme"]=="hyundai_light" else "no")' "$R/data/hmgapi/public/state.json")"
 
 printf '{"diagnostics_enabled":false,"watchdog_enabled":false,"heat_high_f":28}' > "$R/data/hmgapi/settings/hmgapi-comfort.json"
 eng apply

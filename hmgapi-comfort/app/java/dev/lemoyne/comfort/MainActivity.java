@@ -42,15 +42,12 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     private final View[] panes = new View[PAGES.length];
 
     @Override protected void onCreate(Bundle state) {
-        k = new KiaUi(this);
-        setTheme(k.night ? android.R.style.Theme_Holo_NoActionBar
-                : android.R.style.Theme_Holo_Light_NoActionBar);
         super.onCreate(state);
         if (state != null) page = ComfortConfig.clamp(state.getInt("page",0),0,PAGES.length-1);
         engine = ComfortUiBackendFactory.open(this);
         snapshot = engine.snapshot();
         current = snapshot.config;
-        build();
+        rebuildTheme();
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("page",page);
@@ -72,8 +69,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     }
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
-        k = new KiaUi(this);
-        build();
+        rebuildTheme();
     }
     @Override public void onStateUpdated(final ComfortUiBackend.Snapshot next) {
         ui.post(new Runnable() {
@@ -81,14 +77,23 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
                 if (!resumed || isFinishing()) return;
                 snapshot = next;
                 if (next.configSeq >= engine.getConfigSeq()) current = next.config;
-                refresh();
+                refreshThemeOrViews();
             }
         });
     }
     private void save(ComfortConfig next) {
         current = next;
         engine.applyUserConfig(next);
-        refresh();
+        refreshThemeOrViews();
+    }
+    private void refreshThemeOrViews() {
+        if (!k.palette.id.equals(current.appTheme)) rebuildTheme();
+        else refresh();
+    }
+    private void rebuildTheme() {
+        k = new KiaUi(this, current.appTheme);
+        setTheme(k.night ? android.R.style.Theme_Holo_NoActionBar : android.R.style.Theme_Holo_Light_NoActionBar);
+        build();
     }
     private int d(float value) { return k.d(value); }
     private LinearLayout column() {
@@ -284,6 +289,29 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             group.setVisibility(which==1&&!snapshot.seatCaps.isRearLeftHeatSupported()||which==2&&!snapshot.seatCaps.isRearRightHeatSupported()?View.GONE:View.VISIBLE);
         }});
     }
+    private void themeSelector(LinearLayout parent) {
+        LinearLayout r=setting(parent,"Application theme","Appearance only");
+        final String[] ids={AppTheme.KIA,AppTheme.HYUNDAI_LIGHT,AppTheme.HYUNDAI_DARK};
+        final String[] labels={"Kia","Hyundai Light","Hyundai Dark"};
+        final TextView[] choices=new TextView[ids.length];
+        for(int i=0;i<ids.length;i++){
+            final String id=ids[i];
+            choices[i]=button(labels[i],new View.OnClickListener(){public void onClick(View v){
+                if(!id.equals(current.appTheme))save(current.withAppTheme(id));
+            }});
+            choices[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,d(12));
+            r.addView(choices[i],new LinearLayout.LayoutParams(d(i==0?55:103),d(36)));
+        }
+        bind(new Runnable(){public void run(){
+            for(int i=0;i<ids.length;i++){
+                boolean active=ids[i].equals(current.appTheme);
+                choices[i].setSelected(active);
+                choices[i].setContentDescription(labels[i]+(active?", selected":""));
+                choices[i].setBackground(k.press(active?k.selected:k.panel,true));
+                choices[i].setTextColor(active?k.accent:k.secondary);
+            }
+        }});
+    }
     private void populate(LinearLayout parent,int index) {
         switch(index) {
         case 0:
@@ -375,6 +403,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             policyRow(parent,"Rear right seat heat",2);
             break;
         case 5:
+            themeSelector(parent);
             toggle(parent,"Temperature watchdog","Adjust levels and switch off as temperature changes",new Toggle(){public boolean value(){return current.watchdogEnabled;}public void change(boolean v){save(current.withWatchdog(v,current.watchdogMinutes));}});
             stepper(parent,"Check interval","1–10 minutes",new NumberModel(){public String value(){return current.watchdogMinutes+" min";}public void step(int delta){save(current.withWatchdog(current.watchdogEnabled,current.watchdogMinutes+delta));}public boolean enabled(){return current.watchdogEnabled;}public boolean canStep(int delta){return current.watchdogMinutes+delta>=1&&current.watchdogMinutes+delta<=10;}});
             info(parent,"Watchdog status",new Value(){public String get(){return !current.watchdogEnabled?"Disabled":!current.climateEnabled?"Auto climate off":snapshot.watchdogState;}});

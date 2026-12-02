@@ -17,21 +17,18 @@ final class KiaUi {
     final boolean night;
     final int text, secondary, line, panel, selected, accent, heat, cool;
     final float scale;
-    KiaUi(Context c) {
+    final AppTheme.Palette palette;
+    KiaUi(Context c, String theme) {
         context = c;
-        night = ComfortUiBackendFactory.forceDark() || (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        boolean systemNight = ComfortUiBackendFactory.forceDark() || (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 != Configuration.UI_MODE_NIGHT_NO;
+        palette = AppTheme.resolve(theme, systemNight);
+        night = palette.night;
         float widthDp = c.getResources().getDisplayMetrics().widthPixels /
                 c.getResources().getDisplayMetrics().density;
         scale = Math.max(0.8f, Math.min(2.0f, widthDp / 960f));
-        text = night ? 0xffeeeeF2 : 0xff292833;
-        secondary = night ? 0xffb5b3c1 : 0xff5c5968;
-        line = night ? 0xff42414d : 0xffc9c6d1;
-        panel = night ? 0xff1c1c25 : 0xffeeedf3;
-        selected = night ? 0xff383247 : 0xffd8d1e8;
-        accent = night ? 0xffad9acb : 0xff655181;
-        heat = night ? 0xfff0a063 : 0xffa54b15;
-        cool = night ? 0xff81c7e4 : 0xff126c97;
+        text=palette.text; secondary=palette.secondary; line=palette.line; panel=palette.panel;
+        selected=palette.selected; accent=palette.accent; heat=palette.heat; cool=palette.cool;
     }
     int d(float n) { return Math.round(n * scale * context.getResources().getDisplayMetrics().density); }
     TextView label(String value, float size, int color) {
@@ -45,9 +42,7 @@ final class KiaUi {
     }
     Drawable background() {
         // Exact OEM background is a follow-up, after resource ID and asset access are verified.
-        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, night
-                ? new int[]{0xff15171e, 0xff262331}
-                : new int[]{0xfff6f5f8, 0xffe5e2eb});
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{palette.backgroundStart, palette.backgroundEnd});
     }
     Drawable shape(int color, boolean outline) {
         GradientDrawable g = new GradientDrawable();
