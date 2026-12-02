@@ -228,7 +228,6 @@ public final class ComfortEngine {
 
     private ComfortEngine(Context appContext) {
         this.appContext = appContext;
-        DiagnosticLog.initApp(appContext.getFilesDir());
         this.seatCaps = loadCachedSeatCapabilities(appContext);
         this.tempUnit = loadCachedTempUnit(appContext);
         refreshFromPublicStateFile();
@@ -380,36 +379,6 @@ public final class ComfortEngine {
      * debounced {@code setting-set} write so rapid stepper taps never snap back or
      * spawn concurrent {@code Engine publish-state} Dalvik forks.
      */
-    private boolean exportInProgress;
-    public synchronized void exportDiagnostics(final ComfortUiBackend.ExportResult result) {
-        if (exportInProgress) { result.complete("Comfort export already in progress"); return; }
-        exportInProgress = true;
-        new Thread("ComfortDiagnosticExport") {
-            @Override public void run() {
-                String message;
-                try {
-                    HmgApi api = HmgApi.connect().timeout(3000);
-                    java.util.List<String> paths = api.usbFolders();
-                    if (paths.isEmpty()) message = "Insert USB with ComfortLogs";
-                    else {
-                        byte[] app = DiagnosticLog.snapshot();
-                        byte[] cabin = new byte[0];
-                        boolean cabinAvailable = true;
-                        try { cabin = DiagnosticExport.daemonRecords(api.serviceLog("cabin")); }
-                        catch (IOException unavailable) { cabinAvailable = false; }
-                        message = DiagnosticExport.publish(paths, app, cabin);
-                        if (!cabinAvailable) message += " (cabin service log unavailable)";
-                    }
-                } catch (Exception e) {
-                    message = "Comfort diagnostic export failed: " + e.getClass().getSimpleName();
-                } finally {
-                    synchronized (ComfortEngine.this) { exportInProgress = false; }
-                }
-                result.complete(message);
-            }
-        }.start();
-    }
-
     public void applyUserConfig(ComfortConfig next) {
         if (next == null) return;
         synchronized (syncGuard) {
@@ -1072,7 +1041,7 @@ public final class ComfortEngine {
             DiagnosticLog.i(TAG, "[hmgapi-comfort] watchdog skipped (" + result + ")");
             return;
         }
-        if (config != cfg || !config.watchdogEnabled || !running) {
+        if (!config.sameOperationalSettings(cfg) || !config.watchdogEnabled || !running) {
             temperatureWatchdog.complete(check, "Cancelled (settings or worker changed)");
             return;
         }
@@ -1127,7 +1096,7 @@ public final class ComfortEngine {
                 sleepQuietly(2000);
                 continue;
             }
-            if (!running || config != plannedConfig || !driveTracker.isCurrent(sessionToken)
+            if (!running || !config.sameOperationalSettings(plannedConfig) || !driveTracker.isCurrent(sessionToken)
                     || (singleRound && !initialRecovery.current(recoveryToken))
                     || !ComfortPolicy.isContinuingClimateSession(
                     lastReadings, isScreenInteractive(preflight), preflight.ignOn, driveTracker.isCompleted())) {
@@ -1137,7 +1106,7 @@ public final class ComfortEngine {
             boolean waitingOwner = false;
             List<ComfortPolicy.Action> candidates = new ArrayList<ComfortPolicy.Action>();
             for (ComfortPolicy.Action act : pending) {
-                if (!running || config != plannedConfig || !driveTracker.isCurrent(sessionToken)
+                if (!running || !config.sameOperationalSettings(plannedConfig) || !driveTracker.isCurrent(sessionToken)
                         || (singleRound && !initialRecovery.current(recoveryToken))) return false;
                 if (!watchdogRound && !explicitManualCheck && adjustmentTracker.isHeld(act)) {
                     DiagnosticLog.i(TAG, "[hmgapi-comfort] preserving observed adjustment: " + act);
@@ -1166,7 +1135,7 @@ public final class ComfortEngine {
                                 act.command, act.target, ComfortPolicy.fallbackTwoStep(act.level));
                         try {
                             if (!running || !driveTracker.isCurrent(sessionToken)
-                                    || config != plannedConfig) return false;
+                                    || !config.sameOperationalSettings(plannedConfig)) return false;
                             api.command(actual.command, actual.args());
                             candidates.add(actual);
                         } catch (HmgApi.HmgApiException e2) {
@@ -1237,7 +1206,7 @@ public final class ComfortEngine {
                 pending = candidates;
             }
         }
-        if (singleRound && running && config == plannedConfig && driveTracker.isCurrent(sessionToken))
+        if (singleRound && running && config.sameOperationalSettings(plannedConfig) && driveTracker.isCurrent(sessionToken))
             initialRecovery.update(recoveryToken, pending);
         return pending.isEmpty() && !hadPermanentRefusal;
     }

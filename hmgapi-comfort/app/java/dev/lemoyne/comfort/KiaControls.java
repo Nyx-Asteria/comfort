@@ -41,7 +41,7 @@ final class KiaControls {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(isChecked()?k.accent:k.line);
             c.drawRoundRect(track,r,r,paint);
-            paint.setColor(isChecked()?(k.night?0xfff1edf7:0xffffffff):k.secondary);
+            paint.setColor(isChecked()?k.palette.switchThumb:k.secondary);
             c.drawCircle(isChecked()?x+w-r:x+r,y+r,r-k.d(3),paint);
             if(isFocused()||isPressed()){
                 paint.setStyle(Paint.Style.STROKE);
@@ -125,7 +125,7 @@ final class KiaControls {
         }
         @Override protected void onDraw(Canvas c){
             int[] thresholds=CabinDisplay.spectrumThresholds(cfg,metric);
-            int neutral=k.night?0xff454552:0xffc9c5d2;
+            int neutral=k.palette.neutral;
             int[] colors={0xffbd6656,0xffd28b72,0xffe5b69a,neutral,0xff8baed0,0xff5a88bd,0xff3d64a6};
             float top=k.d(7),bottom=k.d(11),width=getWidth();
             // Neither temperature thresholds nor automation switches change the reference palette or band widths.

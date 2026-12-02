@@ -26,7 +26,7 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
   - **Only When Passenger Detected** *(enabled by default)*: reads live Gen5W seat-occupancy classification & buckle sensors (`HSCAN.getOccupancy`, `SYS.getClassStatus`, `HSCAN.getAsstStBltSwSta`) so solo drives never heat or cool an empty passenger seat—and **automatically turns on passenger comfort mid-session** if a passenger sits down or buckles up after startup.
   - **Rear Heated Seats Policy** (`Off`, `-1 Step`, or `Match` up to 2 rear levels) on vehicles equipped with rear seat heaters.
 - **Optional Temperature Watchdog** — off by default; checks every 5 minutes (1–10 adjustable). Skips unchanged temperature; changed temperature evaluates exact target levels, modes and off, taking priority over manual levels when enabled. Initial startup, late boarding and bounded initial recovery remain independent.
-- **Opt-in diagnostics** — off by default. Bounded app journal and cabin service diagnostics; explicit USB export only.
+- **Opt-in diagnostics** — off by default. Comfort messages go to HMG-API Logs; export through its explicit problem-report workflow.
 - **Native Kia-style interface (development)** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and Advanced watchdog settings. OEM SystemUI retains status-bar ownership. OEM background and typography are deferred. Approved temporary icon transfer is pending. Existing app identity and settings provider remain unchanged.
 
 ---
@@ -69,7 +69,7 @@ Then open **Comfort** from the head unit's **All Apps** screen (or bind **Comfor
 
 ## Diagnostics
 
-Enable Diagnostic logging in Advanced only when troubleshooting. To export, create a top-level `ComfortLogs` folder on a USB drive, insert it and tap Export diagnostic logs to USB. Capture may be off when exporting previous records. App journal: 512 KiB; cabin service tail: 64 KiB. USB permissions and removal behavior await parked vehicle validation.
+Logging is off by default. In HMG-API's Mods tab, open Comfort settings and enable Diagnostic logging only when troubleshooting. Apply changes if needed. View messages under HMG-API Logs → Mods. For USB export, insert a USB drive, use Logs → Record a problem, reproduce the issue and stop recording; HMG-API writes a report to its own reports folder. Review the report before sharing it, since it can contain other allowed system/mod diagnostics. Turn Comfort logging off afterward. No separate Comfort journal, storage permission, or USB folder. Physical integration remains unverified.
 
 ---
 

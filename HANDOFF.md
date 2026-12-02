@@ -1,3 +1,21 @@
+# Comfort 2.0.0 — simplify Advanced and centralize diagnostics
+
+2026-12-01. Theme commit 3dd6d9d CI 46793793927 passed all three; owner screenshot confirms Hyundai Dark and Kia rear-seat layout. Owner requests removal of pictured Advanced diagnostic/status/reset rows and logging in HMG-API. Advanced now only theme, watchdog enable and interval; also removed redundant watchdog status immediately above screenshot. No climate behavior changes. HMG-API pinned v1.1.0 LogsTab reads shared tag HMG-API and prefix [hmgapi-comfort]; ProblemPage records allowed logcat and exports USB report to HMG-API reports. Existing diagnostics_enabled remains false by default and strictly gated on published Boolean consent. Both app and daemon use centralized tag, bounded single-line/dedup filter; removed private journal/export/mount helpers and storage permission/ComfortLogs registration. No automatic report capture, no migration/deletion of old private files, old journals no longer accessible from Comfort UI. Central report may include other allowed system/mod diagnostics, retention managed by HMG-API. No upstream modifications. Updated tests/docs; CI pending; on-device log capture/report still needs verification. Icons untouched, no signing or history rewrite.
+
+---
+
+# Comfort 2.0.0 — selectable application appearance
+
+2026-12-01. Prior combined regression 12782dd CI 46788368027 passed. Owner requests Advanced Kia / Hyundai Light / Hyundai Dark themes and new emulator APK, profile-compatible. Add portable pure Java AppTheme palette, original Kia colors/day-night unchanged, fixed Hyundai variants with blue accents and neutral backgrounds based on reference screenshots (approximate colors, no OEM asset claim). Shared config/schema codec app_theme defaults Kia, stable IDs, all edits preserve theme. UI rebuilds shared six pages on local or external theme change, keeps current page; custom toggles/spectrum neutral use palette. Compare operational settings excluding appearance so theme change does not cancel watchdog/in-flight recovery; actual operational changes still cancel. No climate command policy or hardware-profile changes; appearance ID ready for future profile system, not global profile sync. Emulator build includes theme and existing persisted codec, tests default/fallback/palette/copies and SDK setting publication. Owner handles icons concurrently: no icon changes/history rewrite. CI pending, emulator APK artifact via CI, visual/restart test outstanding. OEM background/font deferred. No signing or publication.
+
+---
+
+# Comfort 2.0.0 — combined functional regression and icon coordination
+
+2026-12-01. Packaging 500480f CI 46787801586 all jobs passed. Owner is handling icons separately; do not touch icon assets or rewrite branch history while concurrent work may land. Add combined pure policy + simulated vehicle sequence for solo startup, late boarding, same-occupant manual off, unchanged-temperature skip, changed-temperature exact restoration, neutral off, summer ventilation and inactive/disabled gates. Correct emulator backend boarding acknowledgement and manual-run tracker seeding to match production. Package tests now verify actual SDK published legacy defaults and explicit opt-in/opt-out Boolean values. No production climate logic changes. Host integration is not execution of the actual APK or Binder transport. CI pending; final emulator/vehicle gates and signed artifacts remain. Consolidation deferred until icon work coordinated; no signing/publication. Handoff maintained.
+
+---
+
 # Comfort 2.0.0 — HMG-API release metadata and packaging cleanup
 
 2026-12-01. Prior standby removal 79074cb CI 46787203414 passed. Set mod/APK 2.0.0 and versionCode 16; preserve IDs, author credit, SDK and runtime floor. Remove inherited Nemesis release wrapper and open.sh installer; retain conflict metadata and shared SDK compatibility tests (disposable wrapper artifacts not distributable). Add byte-identical HMG-API USB wrapper and host tests, exact approved SHA manual signing gate and two archive checksum checks. No signing/publication executed. Update README, signing handoff and validation checklist. Temporary icon transfer, final regression and consolidation remain. No runtime or companion changes. CI pending.

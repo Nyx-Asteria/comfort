@@ -39,6 +39,22 @@ public final class ComfortPolicyTest {
 
     public static void main(String[] args) throws Exception {
         ComfortConfig def = ComfortConfig.defaults();
+        check("theme default Kia", AppTheme.KIA, def.appTheme);
+        check("invalid theme fallback", AppTheme.KIA, def.withAppTheme("bad").appTheme);
+        check("Kia original dark accent", 0xffad9acb, AppTheme.resolve(AppTheme.KIA,true).accent);
+        check("Kia original light accent", 0xff655181, AppTheme.resolve(AppTheme.KIA,false).accent);
+        check("Hyundai light ignores system dark", false, AppTheme.resolve(AppTheme.HYUNDAI_LIGHT,true).night);
+        check("Hyundai dark ignores system light", true, AppTheme.resolve(AppTheme.HYUNDAI_DARK,false).night);
+        check("Hyundai light blue accent", 0xff006da3, AppTheme.resolve(AppTheme.HYUNDAI_LIGHT,true).accent);
+        ComfortConfig themed=def.withAppTheme(AppTheme.HYUNDAI_DARK);
+        check("theme retained by F threshold", AppTheme.HYUNDAI_DARK, themed.withAdjustedThreshold(0,1,false).appTheme);
+        check("theme retained by C threshold", AppTheme.HYUNDAI_DARK, themed.withAdjustedThreshold(0,1,true).appTheme);
+        check("theme retained by reset", AppTheme.HYUNDAI_DARK, themed.withDefaultThresholds().appTheme);
+        check("theme retained by watchdog", AppTheme.HYUNDAI_DARK, themed.withWatchdog(true,3).appTheme);
+        check("theme retained by diagnostics", AppTheme.HYUNDAI_DARK, themed.withDiagnostics(true).appTheme);
+        check("theme retained by policy", AppTheme.HYUNDAI_DARK, themed.withPassengerPolicy(ComfortConfig.POLICY_MATCH).appTheme);
+        check("theme does not change operational settings", true, def.sameOperationalSettings(themed));
+        check("actual threshold change differs", false, def.sameOperationalSettings(themed.withAdjustedThreshold(0,1,false)));
         check("diagnostics default off", false, def.diagnosticsEnabled);
         check("diagnostics missing consent off", false, ComfortConfig.explicitDiagnosticConsent(null));
         check("diagnostics string true rejected", false, ComfortConfig.explicitDiagnosticConsent("true"));

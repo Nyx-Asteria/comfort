@@ -13,7 +13,7 @@ mkdir -p "$W/classes" "$W/gen" "$W/dex" "$O"
 P=hmgapi-comfort/app/java/dev/lemoyne/comfort
 E=emulator/java/dev/lemoyne/comfort
 # Strict allowlist: compile the actual UI, config and pure policy, not production backend components.
-shared=(MainActivity KiaUi KiaControls CabinDisplay ComfortTheme ComfortWidgets ComfortIcons ComfortConfig ComfortSettingsJson ComfortPolicy OccupantSignalProbe ComfortUiBackend)
+shared=(MainActivity AppTheme KiaUi KiaControls CabinDisplay ComfortTheme ComfortWidgets ComfortIcons ComfortConfig ComfortSettingsJson ComfortPolicy OccupantSignalProbe ComfortUiBackend)
 files=()
 for name in "${shared[@]}"; do files+=("$P/$name.java"); done
 "$BT/aapt2" compile --dir hmgapi-comfort/app/res -o "$W/res.zip"

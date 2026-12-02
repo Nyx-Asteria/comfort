@@ -73,11 +73,12 @@ final class EmulatorBackend implements ComfortUiBackend {
     }
     public void addListener(Listener l){if(!listeners.contains(l))listeners.add(l);l.onStateUpdated(snapshot());}
     public void removeListener(Listener l){listeners.remove(l);}
-    public void exportDiagnostics(ExportResult result){result.complete("USB export unavailable in emulator");}
     public void triggerClimateNow(){
         if(!active()){status="Simulated climate check: powered cabin and connection required";emit();return;}
+        boolean passengerActive=ComfortPolicy.isSeatAlreadyActive(car.readings(),"passenger");
         runPlan(ComfortPolicy.evaluateClimate(config,car.readings(),car.presence(),car.caps(),car.metric()),true);
-        completed=true;watchdog.seed(now(),config,car.metric(),car.readings());emit();
+        completed=true;boarding.onSessionClimateEvaluated(config,car.presence(),passengerActive);
+        watchdog.seed(now(),config,car.metric(),car.readings());emit();
     }
     private int runPlan(ComfortPolicy.Plan plan,boolean manual){
         return runPlan(plan,manual,false);
@@ -107,6 +108,7 @@ final class EmulatorBackend implements ComfortUiBackend {
         if(active()&&config.climateEnabled){
             if(!completed)initial();
             else if(boarding.shouldTriggerLateBoarding(config,car.readings(),true,car.ignOn(),car.presence())){
+                boarding.markBoardingHandled();
                 runPlan(ComfortPolicy.evaluatePassengerBoarding(config,car.readings(),car.presence(),car.caps(),car.metric()),false);
             }else{
                 ComfortPolicy.TemperatureWatchdog.Check check=watchdog.check(now(),config,car.metric(),car.readings(),true);
