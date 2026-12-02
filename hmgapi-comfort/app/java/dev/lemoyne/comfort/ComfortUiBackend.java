@@ -14,6 +14,8 @@ interface ComfortUiBackend {
     void removeListener(Listener listener);
     void requestSettingsReload();
     void triggerClimateNow();
+    interface ExportResult { void complete(String message); }
+    void exportDiagnostics(ExportResult result);
 
     public static final class Snapshot {
         public final ComfortConfig config;

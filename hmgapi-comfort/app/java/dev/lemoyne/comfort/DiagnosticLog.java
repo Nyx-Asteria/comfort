@@ -38,6 +38,10 @@ final class DiagnosticLog {
         } catch (Throwable ignored) { return false; }
     }
 
+    static synchronized byte[] snapshot() throws java.io.IOException {
+        return store == null ? new byte[0] : store.snapshot();
+    }
+
     private static void emit(String level, String message) {
         if (!consent()) { clearHistory(); return; }
         if (store == null && !daemon) return;

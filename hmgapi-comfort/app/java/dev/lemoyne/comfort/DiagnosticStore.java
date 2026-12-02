@@ -31,6 +31,27 @@ final class DiagnosticStore {
         if (!path.equals(path.getCanonicalFile()) || (path.exists() && !path.isFile()))
             throw new IOException("unsafe journal path");
     }
+    synchronized byte[] snapshot() throws IOException {
+        File directory = new File(parent, "comfort-diagnostics");
+        if (!directory.equals(directory.getCanonicalFile())) throw new IOException("unsafe journal directory");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (String name : new String[]{"comfort.log.1", "comfort.log"}) {
+            File file = new File(directory, name);
+            safe(file);
+            if (!file.exists()) continue;
+            if (file.length() > limit) throw new IOException("oversized journal");
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                byte[] buffer = new byte[4096];
+                int total = 0, n;
+                while ((n = in.read(buffer)) != -1) {
+                    total += n;
+                    if (total > limit) throw new IOException("oversized journal");
+                    out.write(buffer, 0, n);
+                }
+            }
+        }
+        return out.toByteArray();
+    }
     synchronized void append(long time, String level, String message) throws IOException {
         byte[] line = (time + " " + level + " " + singleLine(message) + "\n").getBytes("UTF-8");
         if (line.length > limit || line.length > MAX_LINE_BYTES) return;

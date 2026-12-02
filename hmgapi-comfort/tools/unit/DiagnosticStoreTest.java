@@ -12,11 +12,14 @@ public final class DiagnosticStoreTest {
         try {
             DiagnosticStore store = new DiagnosticStore(root, 128);
             check(!dir.exists());
+            check(store.snapshot().length == 0);
+            check(!dir.exists());
             store.append(123, "I", "first\nline\rtest\u2028end");
             check(new String(Files.readAllBytes(current.toPath()), "UTF-8").equals("123 I first line test end\n"));
             for (int i = 0; i < 30; i++) store.append(i, "W", "event " + i + " abcdefghijklmnopqrstuvwxyz");
             check(current.length() <= 128 && old.length() <= 128);
             check(dir.list().length == 2);
+            check(store.snapshot().length == current.length() + old.length());
             check(new String(Files.readAllBytes(current.toPath()), "UTF-8").contains("event 29"));
             new DiagnosticStore(root, 128).append(999, "I", "restart");
             check(current.length() <= 128 && old.length() <= 128);

@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.GET_TASKS" />
     <!-- Required on Android 4.4 for 127.0.0.1 loopback IPC to CabinDaemon -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Explicit user-requested USB log export on Android 4.4. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
 
     <application
         android:label="@string/app_name"
