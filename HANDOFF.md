@@ -1,3 +1,9 @@
+# Comfort 2.0.0 — release scope: OEM background and typography deferred
+
+2026-12-01. Owner explicitly defers authentic OEM background and typography/font integration to a later 2.0.x patch; neither blocks 2.0.0 development, signing, or release. Retain approved six-page adaptive layout, existing gradient and system typeface. Firmware Dumper 1.1.1 remains the future collection vehicle for missing framework/font assets; do not require its installation/capture before 2.0.0. Preserve existing private APK inventory evidence; no need for more OEM background/font investigation in this release cycle. Launcher icon remains a separate open visual task unless owner defers it. Next priority: persistent low-noise diagnostic logging and USB export, outstanding passenger boarding/watchdog coexistence and final emulator regression, production packaging and parked vehicle validation. No runtime or companion changes, no publication.
+
+---
+
 # Comfort 2.0.0 — firmware collection version correction
 
 2026-12-01. Owner clarified patch increment from latest firmware dumper version. Firmware-Dump 1.1.1 (branch 1.1, f423e148d7ebc06d051ada016524223718b2d05e) supersedes the 1.0.1 checkpoint below; retains all 1.1.0 behavior and adds the same missing OEM framework/fonts targets. CI and signing pending; no new vehicle capture. Use 1.1.1, not 1.0.1, for next authorized collection. Prior branch preserved, no Comfort runtime change.
