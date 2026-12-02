@@ -23,6 +23,13 @@ jobs:
           s=$(python3 -c 'import json; p=json.load(open("hmgapi-sdk.json")); print(p.get("ref") or "v"+p["version"])')
           test "$w" = "$s" || { echo "ci.yml calls mod.yml@$w, hmgapi-sdk.json pins $s"; exit 1; }
 
+      - name: Verify HMG-API-only release wrapper
+        run: |
+          sh -n build.sh
+          python3 tools/test_package_usb.py
+          test ! -f hmgapi-comfort/open.sh
+          ! grep -q 'mknemesismod.sh' build.sh
+
       - name: Preserve optional projection threshold contract
         run: |
           python3 - <<'PY'
@@ -33,7 +40,8 @@ jobs:
           providers=[p for p in app.findall('provider') if p.get(ns+'authorities')=='dev.lemoyne.comfort.thresholds']
           import json
           manifest=ET.parse(base/'AndroidManifest.xml').getroot()
-          assert manifest.get(ns+'versionName')==json.loads((base.parent/'mod.json').read_text())['version']
+          assert manifest.get(ns+'versionName')==json.loads((base.parent/'mod.json').read_text())['version']=='2.0.0'
+          assert manifest.get(ns+'versionCode')=='16'
           assert len(providers)==1 and providers[0].get(ns+'name')=='.ThresholdProvider'
           src=(base/'java/dev/lemoyne/comfort/ThresholdProvider.java').read_text()
           assert 'out.putInt("version", 1)' in src

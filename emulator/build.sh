@@ -37,7 +37,7 @@ grep -F "package: name='dev.lemoyne.comfort.emulator'" "$W/badging"
 grep -F "launchable-activity: name='dev.lemoyne.comfort.MainActivity'" "$W/badging"
 "$BT/aapt" dump xmltree "$O/Comfort-Emulator.apk" AndroidManifest.xml > "$W/manifest"
 unzip -p "$O/Comfort-Emulator.apk" 'classes*.dex' | strings > "$W/dex-strings"
-for banned in 'Lhmgapi/client/HmgApi;' 'Ldev/lemoyne/comfort/ComfortEngine;' 'Ldev/lemoyne/comfort/ComfortService;' 'Ldev/lemoyne/comfort/CabinDaemon;' 'Ldev/lemoyne/comfort/CabinPushBridge;' 'Ldev/lemoyne/comfort/ThresholdProvider;' 'Ldev/lemoyne/comfort/BootReceiver;'; do
+for banned in 'Lhmgapi/client/HmgApi;' 'Ldev/lemoyne/comfort/ComfortEngine;' 'Ldev/lemoyne/comfort/ComfortService;' 'Ldev/lemoyne/comfort/DiagnosticExport;' 'Ldev/lemoyne/comfort/UsbMount;' 'Ldev/lemoyne/comfort/DiagnosticStore;' 'Ldev/lemoyne/comfort/DiagnosticLog;' 'Ldev/lemoyne/comfort/CabinDaemon;' 'Ldev/lemoyne/comfort/CabinPushBridge;' 'Ldev/lemoyne/comfort/ThresholdProvider;' 'Ldev/lemoyne/comfort/BootReceiver;'; do
     if grep -Fq "$banned" "$W/dex-strings"; then echo "Production-only class in emulator: $banned"; exit 1; fi
 done
 for required in 'Ldev/lemoyne/comfort/EmulatorBackend;' 'Ldev/lemoyne/comfort/EmulatorReceiver;' 'Ldev/lemoyne/comfort/MainActivity;' 'Ldev/lemoyne/comfort/KiaControls'; do

@@ -160,6 +160,13 @@
       "default": 5,
       "title": "Temperature watchdog interval (minutes)",
       "description": "Whole minutes, 1–10. Default 5."
+    },
+    {
+      "key": "diagnostics_enabled",
+      "type": "toggle",
+      "default": false,
+      "title": "Diagnostic logging",
+      "description": "Opt in to Comfort troubleshooting messages. Off by default; does not affect live climate control."
     }
   ]
 }

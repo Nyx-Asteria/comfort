@@ -4,6 +4,11 @@ name: Sign internal candidate
 
 on:
   workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Exact CI-verified 2.0.0 commit approved for internal signing'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -33,7 +38,7 @@ jobs:
 
   release:
     needs: check-secrets
-    if: github.ref == 'refs/heads/1.2' && needs.check-secrets.outputs.has_key == 'true'
+    if: github.ref == 'refs/heads/2.0.0' && needs.check-secrets.outputs.has_key == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,9 +46,12 @@ jobs:
           persist-credentials: false
 
       - name: Check internal candidate version
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
         run: |
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
           v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$MOD/mod.json")
-          test "$v" = 1.2.0
+          test "$v" = 2.0.0
           echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$' || { echo "$v: expected semver"; exit 1; }
           echo "VERSION=$v" >> "$GITHUB_ENV"
 
@@ -129,6 +137,10 @@ jobs:
           test "$UUID" = "$AUTHOR_KEY" || { echo "MOD_KEY is author key $UUID, not $AUTHOR_KEY"; exit 1; }
           umask 022
           HMGAPI_KEY="$k/author.key" EXPECTED_AUTHOR_UUID="$AUTHOR_KEY" sh ./build.sh
+          test -f dist/hmgapi-comfort-v2.0.0.zip
+          test -f dist/hmgapi-comfort-v2.0.0-hmgapi-usb.zip
+          test "$(find dist -maxdepth 1 -name '*.zip' | wc -l)" -eq 2
+          (cd dist && sha256sum -c SHA256SUMS)
           rm -rf "$k"
 
       - name: Clean key material

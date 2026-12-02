@@ -39,6 +39,20 @@ public final class ComfortPolicyTest {
 
     public static void main(String[] args) throws Exception {
         ComfortConfig def = ComfortConfig.defaults();
+        check("diagnostics default off", false, def.diagnosticsEnabled);
+        check("diagnostics missing consent off", false, ComfortConfig.explicitDiagnosticConsent(null));
+        check("diagnostics string true rejected", false, ComfortConfig.explicitDiagnosticConsent("true"));
+        check("diagnostics numeric true rejected", false, ComfortConfig.explicitDiagnosticConsent(1));
+        check("diagnostics explicit true", true, ComfortConfig.explicitDiagnosticConsent(Boolean.TRUE));
+        check("diagnostics explicit false", false, ComfortConfig.explicitDiagnosticConsent(Boolean.FALSE));
+        ComfortConfig diag = def.withDiagnostics(true);
+        check("diagnostics retained by watchdog edit", true, diag.withWatchdog(true, 3).diagnosticsEnabled);
+        check("diagnostics retained by climate edit", true, diag.withClimateEnabled(false).diagnosticsEnabled);
+        check("diagnostics retained by F threshold edit", true, diag.withAdjustedThreshold(0, 1, false).diagnosticsEnabled);
+        check("diagnostics retained by C threshold edit", true, diag.withAdjustedThreshold(0, 1, true).diagnosticsEnabled);
+        check("diagnostics retained by threshold reset", true, diag.withDefaultThresholds().diagnosticsEnabled);
+        check("diagnostics can be disabled", false, diag.withDiagnostics(false).diagnosticsEnabled);
+        check("diagnostics edit preserves climate", def.climateEnabled, diag.climateEnabled);
 
         // 1. Sentinel filtering
         check("rejects -40.0 F DATC sentinel", true, Float.isNaN(ComfortPolicy.parseAmbientF("-40.0")));
@@ -822,26 +836,28 @@ public final class ComfortPolicyTest {
                 metricBoarding.summary + " -> " + actions(metricBoarding.actions));
 
         // 24. Cold-boot projection runway, silent dark-standby gating, /proc/net/tcp & public state.json
-        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, standalone) stays silent during unattended remote climate",
-                true, ComfortPolicy.isSilentParkedStandby(false, 6, 1, 1));
-        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1, with standby marker) stays silent",
-                true, ComfortPolicy.isSilentParkedStandby(true, 6, 1, 1));
+        check("Silent standby: Bluelink Remote Climate (pwrSt=6, mobisSleeping=1, ignOn=1) stays silent during unattended remote climate",
+                true, ComfortPolicy.isSilentParkedStandby(6, 1, 1));
+        check("Silent standby: Micom OFF with sleeping screen stays silent",
+                true, ComfortPolicy.isSilentParkedStandby(2, 1, 0));
+        check("Silent standby: Micom PREPARING_OFF with sleeping screen stays silent",
+                true, ComfortPolicy.isSilentParkedStandby(7, 1, 0));
         check("Silent standby: pressing Start after Remote Climate (pwrSt=0, mobisSleeping=0, ignOn=1) wakes immediately",
-                false, ComfortPolicy.isSilentParkedStandby(false, 0, 0, 1));
+                false, ComfortPolicy.isSilentParkedStandby(0, 0, 1));
         check("Silent standby: active drive with Radio/AV-Off (pwrSt=0, mobisSleeping=1, ignOn=1) stays active",
-                false, ComfortPolicy.isSilentParkedStandby(false, 0, 1, 1));
-        check("Silent standby: active drive (pwrSt=0, ignOn=1) overrides stale standby marker",
-                false, ComfortPolicy.isSilentParkedStandby(true, 0, 0, 1));
-        check("Silent standby: OpenLink /dev/.openlink-bt marker suppresses parked silent wake",
-                true, ComfortPolicy.isSilentParkedStandby(true, -1, 0, 0));
+                false, ComfortPolicy.isSilentParkedStandby(0, 1, 1));
+        check("Silent standby: active gasoline drive (ignOn=1) with unknown Micom status and dark screen stays active",
+                false, ComfortPolicy.isSilentParkedStandby(-1, 1, 1));
+        check("Silent standby: awake screen with unknown Micom status allows telemetry, not unconditional climate commands",
+                false, ComfortPolicy.isSilentParkedStandby(-1, 0, 0));
         check("Silent standby: Mobis BlackScreen/AV-Off (mobisSleeping=1, ignOn=0) is silent",
-                true, ComfortPolicy.isSilentParkedStandby(false, 1, 1, 0));
+                true, ComfortPolicy.isSilentParkedStandby(1, 1, 0));
         check("Silent standby: Micom DELAY_MODE (6) with unknown screen (-1) is silent",
-                true, ComfortPolicy.isSilentParkedStandby(false, 6, -1, 0));
+                true, ComfortPolicy.isSilentParkedStandby(6, -1, 0));
         check("Silent standby: Micom DELAY_MODE (6) with confirmed awake screen (0) allows cabin polling",
-                false, ComfortPolicy.isSilentParkedStandby(false, 6, 0, 0));
+                false, ComfortPolicy.isSilentParkedStandby(6, 0, 0));
         check("Silent standby: normal driver entry (power=1, mobisSleeping=0, ignOn=0) is active",
-                false, ComfortPolicy.isSilentParkedStandby(false, 1, 0, 0));
+                false, ComfortPolicy.isSilentParkedStandby(1, 0, 0));
 
         check("Cold-boot runway: waits while < 12 s and no projection/UI",
                 false, ComfortPolicy.isColdBootRunwayReady(15_000L, 10_000L, ComfortPolicy.COLD_BOOT_RUNWAY_MS, false, false));

@@ -5,23 +5,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 
-import java.io.File;
-
 /**
  * Starts {@link ComfortService} on QuickBoot Mobis SCREEN_ON, APK update, or live mod enablement.
  * Cold-boot startup is owned solely by {@link CabinDaemon} (post-runway Binder launch) so neither
- * late {@code BOOT_COMPLETED} broadcast queues nor silent parked wakes spawn {@code ComfortService}.
+ * late {@code BOOT_COMPLETED} broadcast queues spawn {@code ComfortService}. Cabin power/standby
+ * decisions belong to the engine and cabin daemon.
  */
 public final class BootReceiver extends BroadcastReceiver {
     private static final String MOD_ID = "hmgapi-comfort";
     private static final String STATE_PATH = "/data/hmgapi/public/state.json";
-    private static final File OPENLINK_BT_FILE = new File("/dev/.openlink-bt");
     private static final long COLD_BOOT_UPTIME_GUARD_MS = 26_000L;
 
     @Override
     public void onReceive(final Context context, final Intent intent) {
         if (context == null) return;
-        if (OPENLINK_BT_FILE.isFile()) return;
 
         final String action = intent == null ? null : intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {

@@ -17,6 +17,12 @@ DEX_STRINGS=$(unzip -p "$B/app/Comfort.apk" classes.dex | strings)
 has "apk contains ComfortService" "Ldev/lemoyne/comfort/ComfortService;" "$DEX_STRINGS"
 has "apk contains ComfortEngine" "Ldev/lemoyne/comfort/ComfortEngine;" "$DEX_STRINGS"
 has "apk contains ComfortPolicy" "Ldev/lemoyne/comfort/ComfortPolicy;" "$DEX_STRINGS"
+has "apk contains manual DiagnosticExport" "Ldev/lemoyne/comfort/DiagnosticExport;" "$DEX_STRINGS"
+has "apk contains bounded DiagnosticStore" "Ldev/lemoyne/comfort/DiagnosticStore;" "$DEX_STRINGS"
+has "apk contains gated DiagnosticLog" "Ldev/lemoyne/comfort/DiagnosticLog;" "$DEX_STRINGS"
+check "diagnostic logging defaults off" False "$(python3 -c 'import json,sys; print(next(x["default"] for x in json.load(open(sys.argv[1]))["settings"] if x["key"]=="diagnostics_enabled"))' "$M/settings.json")"
+check "only central diagnostic sink uses android Log" yes "$(python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); print("yes" if all("android.util.Log" not in f.read_text() for f in p.glob("*.java") if f.name!="DiagnosticLog.java") else "no")' "$M/app/java/dev/lemoyne/comfort")"
+check "no OpenLink marker in APK" no "$(echo "$DEX_STRINGS" | grep -Fq '/dev/.openlink-bt' && echo yes || echo no)"
 has "apk contains CabinDaemon" "Ldev/lemoyne/comfort/CabinDaemon;" "$DEX_STRINGS"
 has "apk contains MainActivity" "Ldev/lemoyne/comfort/MainActivity;" "$DEX_STRINGS"
 has "apk contains KiaUi" "Ldev/lemoyne/comfort/KiaUi;" "$DEX_STRINGS"
@@ -31,7 +37,7 @@ has "apk contains CabinPushBridge" "Ldev/lemoyne/comfort/CabinPushBridge;" "$DEX
 check "apk omits removed ComfortUsbExporter" no "$(echo "$DEX_STRINGS" | grep -q 'Ldev/lemoyne/comfort/ComfortUsbExporter;' && echo yes || echo no)"
 check "manifest omits BOOT_COMPLETED broadcast wake" no "$(grep -q 'BOOT_COMPLETED' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
 has "apk bundles HmgApi client" "Lhmgapi/client/HmgApi;" "$DEX_STRINGS"
-for forbidden in EmulatorBackend EmulatorVehicle EmulatorReceiver; do
+for forbidden in EmulatorBackend EmulatorVehicle EmulatorReceiver StandaloneVehicleBridge; do
     check "production APK excludes $forbidden" no "$(echo "$DEX_STRINGS" | grep -Fq "Ldev/lemoyne/comfort/$forbidden;" && echo yes || echo no)"
 done
 check "production manifest excludes emulator receiver" no "$(grep -Eq 'EmulatorReceiver|dev.lemoyne.comfort.emulator' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
@@ -57,8 +63,10 @@ check "plan has zero problems" no "$(echo "$out" | grep -q '^problem ' && echo y
 
 eng apply
 check "engine apply succeeds" 0 "$rc"
+check "no legacy installer launch script staged" no "$(test -f "$B/open.sh" && echo yes || echo no)"
 has "mod published as on" "1 of 1 mods on" "$out"
 has "mod in public state.json" '"hmgapi-comfort"' "$(cat "$R/data/hmgapi/public/state.json")"
+has "Comfort diagnostic USB registered" "hmgapi-comfort ComfortLogs" "$(cat "$R/data/hmgapi/state/usb.txt")"
 check "no ComfortProbe USB folder registered in usb.txt" no "$(grep -q 'ComfortProbe' "$R/data/hmgapi/state/usb.txt" 2>/dev/null && echo yes || echo no)"
 has "cabin daemon registered in services.txt at android" "hmgapi-comfort cabin system android yes jar app/Comfort.apk dev.lemoyne.comfort.CabinDaemon" "$(cat "$R/data/hmgapi/state/services.txt")"
 check "no starter script registered in services.txt" no "$(grep -q 'hmgapi-comfort starter' "$R/data/hmgapi/state/services.txt" 2>/dev/null && echo yes || echo no)"

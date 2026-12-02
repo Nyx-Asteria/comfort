@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.util.Log;
 
 import hmgapi.client.HmgApi;
 
@@ -30,7 +29,6 @@ public final class ComfortEngine {
     private static final String MOD_ID = "hmgapi-comfort";
     private static final String HW_PREFS = "comfort_hw_caps";
     private static final File STATE_FILE = new File("/data/hmgapi/public/state.json");
-    private static final File OPENLINK_BT_FILE = new File("/dev/.openlink-bt");
     private static final long COLD_BOOT_UPTIME_GUARD_MS = 26_000L;
     static final String[] READ_KEYS = {
         "hv.ready", "gear.park", "charging", "outside_temp_f", "outside_temp", "wheel_heat",
@@ -230,6 +228,7 @@ public final class ComfortEngine {
 
     private ComfortEngine(Context appContext) {
         this.appContext = appContext;
+        DiagnosticLog.initApp(appContext.getFilesDir());
         this.seatCaps = loadCachedSeatCapabilities(appContext);
         this.tempUnit = loadCachedTempUnit(appContext);
         refreshFromPublicStateFile();
@@ -281,7 +280,7 @@ public final class ComfortEngine {
                         .apply();
             } catch (Throwable ignored) {
             }
-            Log.i(TAG, "[hmgapi-comfort] detected seat hardware capabilities: " + next.summary());
+            DiagnosticLog.i(TAG, "[hmgapi-comfort] detected seat hardware capabilities: " + next.summary());
         }
     }
 
@@ -304,7 +303,7 @@ public final class ComfortEngine {
                 sp.edit().putInt("temp_unit", next).apply();
             } catch (Throwable ignored) {
             }
-            Log.i(TAG, "[hmgapi-comfort] detected vehicle temperature unit: "
+            DiagnosticLog.i(TAG, "[hmgapi-comfort] detected vehicle temperature unit: "
                     + (next == OccupantSignalProbe.TEMP_UNIT_C ? "C" : "F"));
         }
     }
@@ -381,10 +380,41 @@ public final class ComfortEngine {
      * debounced {@code setting-set} write so rapid stepper taps never snap back or
      * spawn concurrent {@code Engine publish-state} Dalvik forks.
      */
+    private boolean exportInProgress;
+    public synchronized void exportDiagnostics(final ComfortUiBackend.ExportResult result) {
+        if (exportInProgress) { result.complete("Comfort export already in progress"); return; }
+        exportInProgress = true;
+        new Thread("ComfortDiagnosticExport") {
+            @Override public void run() {
+                String message;
+                try {
+                    HmgApi api = HmgApi.connect().timeout(3000);
+                    java.util.List<String> paths = api.usbFolders();
+                    if (paths.isEmpty()) message = "Insert USB with ComfortLogs";
+                    else {
+                        byte[] app = DiagnosticLog.snapshot();
+                        byte[] cabin = new byte[0];
+                        boolean cabinAvailable = true;
+                        try { cabin = DiagnosticExport.daemonRecords(api.serviceLog("cabin")); }
+                        catch (IOException unavailable) { cabinAvailable = false; }
+                        message = DiagnosticExport.publish(paths, app, cabin);
+                        if (!cabinAvailable) message += " (cabin service log unavailable)";
+                    }
+                } catch (Exception e) {
+                    message = "Comfort diagnostic export failed: " + e.getClass().getSimpleName();
+                } finally {
+                    synchronized (ComfortEngine.this) { exportInProgress = false; }
+                }
+                result.complete(message);
+            }
+        }.start();
+    }
+
     public void applyUserConfig(ComfortConfig next) {
         if (next == null) return;
         synchronized (syncGuard) {
             this.config = next;
+            DiagnosticLog.setLocalConsent(next.diagnosticsEnabled);
             this.reloadSettings = false;
             syncGuard.onLocalEdit(next, SystemClock.elapsedRealtime());
             ensureSaveWorkerLocked();
@@ -449,12 +479,12 @@ public final class ComfortEngine {
                         if (attempt == 0 && syncGuard.msUntilNextSave(SystemClock.elapsedRealtime()) < 0L) {
                             sleepQuietly(300);
                         } else {
-                            Log.w(TAG, "[hmgapi-comfort] settings save failed: " + err);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] settings save failed: " + err.getClass().getSimpleName());
                         }
                     }
                 }
             } catch (Throwable err) {
-                Log.w(TAG, "[hmgapi-comfort] settings encode failed: " + err);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] settings encode failed: " + err.getClass().getSimpleName());
             } finally {
                 synchronized (syncGuard) {
                     syncGuard.onSaveFinished(SystemClock.elapsedRealtime());
@@ -557,7 +587,7 @@ public final class ComfortEngine {
         boolean active = ComfortPolicy.isActiveClimateSession(merged, isScreenInteractive(cabin), cabin.ignOn)
                 || (driveTracker.isCompleted() && cabin.ignOn == 1);
         for (String device : adjustmentTracker.observe(merged, active, cabin.ignOn)) {
-            Log.i(TAG, "[hmgapi-comfort] observed climate adjustment; holding " + device);
+            DiagnosticLog.i(TAG, "[hmgapi-comfort] observed climate adjustment; holding " + device);
         }
         return cabin;
     }
@@ -609,6 +639,7 @@ public final class ComfortEngine {
                 synchronized (syncGuard) {
                     if (syncGuard.canApplyPublicStateSettings(SystemClock.elapsedRealtime(), seqBefore)) {
                         config = parsed;
+                        DiagnosticLog.setLocalConsent(parsed.diagnosticsEnabled);
                         syncGuard.onExternalSettingsApplied();
                         reloadSettings = false;
                     }
@@ -620,16 +651,15 @@ public final class ComfortEngine {
     }
 
     private void loop() {
-        Log.i(TAG, "[hmgapi-comfort] background coordinator started");
+        DiagnosticLog.i(TAG, "[hmgapi-comfort] background coordinator started");
         while (running) {
             try {
                 // Dormant standby: zero @hmgapi IPC and zero OEM Binder queries while screen is off / silent wake
                 boolean darkStandby = !uiForeground
                         && !forceClimateRun
                         && !"1".equals(lastReadings.get("hv.ready"))
-                        && (OPENLINK_BT_FILE.isFile()
-                                || (!mobisAwake && !isDisplayOn()
-                                    && !(driveTracker.isCompleted() && lastCabinState.ignOn == 1)));
+                        && !mobisAwake && !isDisplayOn()
+                        && !(driveTracker.isCompleted() && lastCabinState.ignOn == 1);
                 if (darkStandby) {
                     waitQuietly(15_000L);
                     continue;
@@ -713,12 +743,13 @@ public final class ComfortEngine {
                             synchronized (syncGuard) {
                                 if (syncGuard.canApplyDirectSettings(seqBefore)) {
                                     config = parsed;
+                                    DiagnosticLog.setLocalConsent(parsed.diagnosticsEnabled);
                                     syncGuard.onExternalSettingsApplied();
                                 }
                                 reloadSettings = false;
                             }
                         } catch (IOException e) {
-                            Log.w(TAG, "[hmgapi-comfort] settings read retry later: " + e);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] settings read retry later: " + e.getClass().getSimpleName());
                         }
                     }
                 }
@@ -806,12 +837,12 @@ public final class ComfortEngine {
                         ? 1200L : (driveTracker.isCompleted() ? 3500L : 2500L);
                 waitQuietly(pollSleepMs);
             } catch (Throwable t) {
-                Log.w(TAG, "[hmgapi-comfort] loop error: " + t);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] loop error: " + t.getClass().getSimpleName());
                 notifyListeners();
                 waitQuietly(1500L);
             }
         }
-        Log.i(TAG, "[hmgapi-comfort] background coordinator stopped");
+        DiagnosticLog.i(TAG, "[hmgapi-comfort] background coordinator stopped");
     }
 
     private void runClimateSequence(HmgApi api, boolean manual) throws IOException {
@@ -836,7 +867,7 @@ public final class ComfortEngine {
                 cabin = readMergedTelemetry(api);
                 v = lastReadings;
             } catch (IOException e) {
-                Log.w(TAG, "[hmgapi-comfort] vehicle read retry during climate wait: " + e);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] vehicle read retry during climate wait: " + e.getClass().getSimpleName());
                 sleepQuietly(1200);
                 continue;
             }
@@ -905,13 +936,13 @@ public final class ComfortEngine {
             if (tempTimeoutRetries < 2) {
                 tempTimeoutRetries++;
                 lastClimateStatus = stamp("Outside temperature delayed (retry " + tempTimeoutRetries + "/2)...");
-                Log.w(TAG, "[hmgapi-comfort] outside temperature unavailable after 60 s; will retry ("
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] outside temperature unavailable after 60 s; will retry ("
                         + tempTimeoutRetries + "/2)");
                 return;
             }
             if (!driveTracker.markCompleted(sessionToken)) return;
             lastClimateStatus = stamp("Skipped (outside temperature unavailable)");
-            Log.w(TAG, "[hmgapi-comfort] outside temperature unavailable; skipping climate for this session");
+            DiagnosticLog.w(TAG, "[hmgapi-comfort] outside temperature unavailable; skipping climate for this session");
             return;
         }
 
@@ -946,7 +977,7 @@ public final class ComfortEngine {
             boardingTracker.onSessionClimateEvaluated(config, presence,
                     ComfortPolicy.isSeatAlreadyActive(v, "passenger"));
             lastClimateStatus = stamp(plan.summary);
-            Log.i(TAG, "[hmgapi-comfort] " + plan.summary);
+            DiagnosticLog.i(TAG, "[hmgapi-comfort] " + plan.summary);
             return;
         }
 
@@ -962,7 +993,7 @@ public final class ComfortEngine {
         if (!driveTracker.markCompleted(sessionToken)) return;
         boardingTracker.onSessionClimateEvaluated(config, presence, passengerAlreadyActive);
         lastClimateStatus = stamp(plan.summary + (appliedAll ? "" : " (partial)"));
-        Log.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
+        DiagnosticLog.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
         if (config.toastOnApply) {
             HmgApi.toast(appContext, "Comfort: " + plan.summary);
         }
@@ -979,12 +1010,12 @@ public final class ComfortEngine {
                 config, v, presence, seatCaps, isMetricUnits());
         boardingTracker.markBoardingHandled();
         if (plan.actions.isEmpty()) {
-            Log.i(TAG, "[hmgapi-comfort] " + plan.summary);
+            DiagnosticLog.i(TAG, "[hmgapi-comfort] " + plan.summary);
             return;
         }
         boolean appliedAll = executeActionsWithRetry(api, plan.actions, false);
         lastClimateStatus = stamp(plan.summary + (appliedAll ? "" : " (partial)"));
-        Log.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
+        DiagnosticLog.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
         if (config.toastOnApply) {
             HmgApi.toast(appContext, "Comfort: " + plan.summary);
         }
@@ -1016,7 +1047,7 @@ public final class ComfortEngine {
         }
         if (stillEligible.isEmpty()) return;
         boolean applied = executeActionsWithRetry(api, stillEligible, false, token);
-        Log.i(TAG, "[hmgapi-comfort] initial recovery " + (applied ? "resolved" : "partial"));
+        DiagnosticLog.i(TAG, "[hmgapi-comfort] initial recovery " + (applied ? "resolved" : "partial"));
     }
 
     private void runTemperatureWatchdog(HmgApi api, Map<String, String> readings,
@@ -1029,7 +1060,7 @@ public final class ComfortEngine {
                         driveTracker.isCompleted()));
         if (check == null) return;
         if (!check.changed) {
-            Log.i(TAG, "[hmgapi-comfort] watchdog skipped (temperature unchanged)");
+            DiagnosticLog.i(TAG, "[hmgapi-comfort] watchdog skipped (temperature unchanged)");
             return;
         }
         ComfortPolicy.Plan plan = ComfortPolicy.evaluateWatchdog(
@@ -1038,7 +1069,7 @@ public final class ComfortEngine {
         if (eligible.isEmpty()) {
             String result = "No climate adjustment needed";
             temperatureWatchdog.complete(check, result);
-            Log.i(TAG, "[hmgapi-comfort] watchdog skipped (" + result + ")");
+            DiagnosticLog.i(TAG, "[hmgapi-comfort] watchdog skipped (" + result + ")");
             return;
         }
         if (config != cfg || !config.watchdogEnabled || !running) {
@@ -1057,7 +1088,7 @@ public final class ComfortEngine {
         String result = applied ? "Command round resolved" : "Command round incomplete";
         temperatureWatchdog.complete(check, result);
         lastClimateStatus = stamp("Watchdog: " + result + " (" + eligible.size() + " eligible target(s))");
-        Log.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
+        DiagnosticLog.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
     }
 
     private boolean executeActionsWithRetry(HmgApi api, List<ComfortPolicy.Action> actions,
@@ -1091,7 +1122,7 @@ public final class ComfortEngine {
             try {
                 preflight = readMergedTelemetry(api);
             } catch (IOException e) {
-                Log.w(TAG, "[hmgapi-comfort] command preflight read failed: " + e);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] command preflight read failed: " + e.getClass().getSimpleName());
                 attempt++;
                 sleepQuietly(2000);
                 continue;
@@ -1100,7 +1131,7 @@ public final class ComfortEngine {
                     || (singleRound && !initialRecovery.current(recoveryToken))
                     || !ComfortPolicy.isContinuingClimateSession(
                     lastReadings, isScreenInteractive(preflight), preflight.ignOn, driveTracker.isCompleted())) {
-                Log.i(TAG, "[hmgapi-comfort] command round cancelled (session or config changed)");
+                DiagnosticLog.i(TAG, "[hmgapi-comfort] command round cancelled (session or config changed)");
                 return false;
             }
             boolean waitingOwner = false;
@@ -1109,7 +1140,7 @@ public final class ComfortEngine {
                 if (!running || config != plannedConfig || !driveTracker.isCurrent(sessionToken)
                         || (singleRound && !initialRecovery.current(recoveryToken))) return false;
                 if (!watchdogRound && !explicitManualCheck && adjustmentTracker.isHeld(act)) {
-                    Log.i(TAG, "[hmgapi-comfort] preserving observed adjustment: " + act);
+                    DiagnosticLog.i(TAG, "[hmgapi-comfort] preserving observed adjustment: " + act);
                     continue;
                 }
                 ComfortPolicy.CommandDisposition disposition = watchdogRound
@@ -1117,7 +1148,7 @@ public final class ComfortEngine {
                         : ComfortPolicy.commandDisposition(act,lastReadings,config,preflight.passenger,seatCaps);
                 if (disposition == ComfortPolicy.CommandDisposition.SATISFIED) continue;
                 if (disposition == ComfortPolicy.CommandDisposition.PRESERVE) {
-                    Log.i(TAG, "[hmgapi-comfort] preserving current state: " + act);
+                    DiagnosticLog.i(TAG, "[hmgapi-comfort] preserving current state: " + act);
                     continue;
                 }
                 if (disposition == ComfortPolicy.CommandDisposition.DEFER) {
@@ -1145,26 +1176,26 @@ public final class ComfortEngine {
                             } else {
                                 candidates.add(actual);
                             }
-                            Log.w(TAG, "[hmgapi-comfort] two-step fallback (" + actual + "): " + msg2);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback (" + actual + "): " + "HMG-API refusal");
                         } catch (IOException e2) {
                             candidates.add(actual);
-                            Log.w(TAG, "[hmgapi-comfort] two-step fallback I/O (" + actual + "): " + e2);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback I/O (" + actual + "): " + e2.getClass().getSimpleName());
                         }
                     } else if (msg.contains("waiting for the owner")) {
                         waitingOwner = true;
                         candidates.add(actual);
                     } else if (ComfortPolicy.isPermanentCommandRefusal(msg)) {
                         hadPermanentRefusal = true;
-                        Log.w(TAG, "[hmgapi-comfort] permanent command refusal (" + act + "): " + msg);
+                        DiagnosticLog.w(TAG, "[hmgapi-comfort] permanent command refusal (" + act + "): " + "HMG-API refusal");
                     } else {
                         candidates.add(actual);
-                        Log.w(TAG, "[hmgapi-comfort] transient command failure (" + act + ", attempt "
-                                + (attempt + 1) + "): " + msg);
+                        DiagnosticLog.w(TAG, "[hmgapi-comfort] transient command failure (" + act + ", attempt "
+                                + (attempt + 1) + "): " + "HMG-API refusal");
                     }
                 } catch (IOException e) {
                     candidates.add(actual);
-                    Log.w(TAG, "[hmgapi-comfort] command I/O error (" + act + ", attempt "
-                            + (attempt + 1) + "): " + e);
+                    DiagnosticLog.w(TAG, "[hmgapi-comfort] command I/O error (" + act + ", attempt "
+                            + (attempt + 1) + "): " + e.getClass().getSimpleName());
                 }
                 sleepQuietly(250);
             }
@@ -1197,12 +1228,12 @@ public final class ComfortEngine {
                             || disposition == ComfortPolicy.CommandDisposition.DEFER) {
                         retry.add(act);
                     } else if (disposition == ComfortPolicy.CommandDisposition.PRESERVE) {
-                        Log.i(TAG, "[hmgapi-comfort] verification preserving current state: " + act);
+                        DiagnosticLog.i(TAG, "[hmgapi-comfort] verification preserving current state: " + act);
                     }
                 }
                 pending = retry;
             } catch (IOException e) {
-                Log.w(TAG, "[hmgapi-comfort] verification read failed: " + e);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] verification read failed: " + e.getClass().getSimpleName());
                 pending = candidates;
             }
         }

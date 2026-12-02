@@ -30,6 +30,7 @@ final class ComfortUiBackendFactory {
         public void setUiForeground(boolean f){engine.setUiForeground(f);}
         public void requestSettingsReload(){engine.requestSettingsReload();}
         public void triggerClimateNow(){engine.triggerClimateNow();}
+        public void exportDiagnostics(ExportResult result){engine.exportDiagnostics(result);}
         public void addListener(final Listener next){
             if(bridge!=null)engine.removeListener(bridge);
             listener=next;

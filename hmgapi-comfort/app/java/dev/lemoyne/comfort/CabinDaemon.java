@@ -3,7 +3,6 @@ package dev.lemoyne.comfort;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.SystemClock;
-import android.util.Log;
 
 import hmgapi.client.HmgApi;
 
@@ -29,7 +28,6 @@ public final class CabinDaemon {
     private static final String MOD_ID = "hmgapi-comfort";
     private static final File STATE_FILE = new File("/data/hmgapi/public/state.json");
     private static final File WAKE_FILE = new File("/data/hmgapi/public/wake");
-    private static final File OPENLINK_BT_FILE = new File("/dev/.openlink-bt");
 
     private static Method getPropMethod;
     private static Object cachedAm;
@@ -44,6 +42,7 @@ public final class CabinDaemon {
     private CabinDaemon() {}
 
     public static void main(String[] args) {
+        DiagnosticLog.initDaemon();
         initSystemProperties();
         log("cabin telemetry daemon started");
 
@@ -90,8 +89,7 @@ public final class CabinDaemon {
                 int ms = p == null ? -1 : p.readMobisSleepingFast();
                 int ign = p == null ? -1 : p.readIgnStatusFast();
                 int pwr = p == null ? -1 : p.readPowerStatusFast();
-                boolean silentNow = ComfortPolicy.isSilentParkedStandby(
-                        OPENLINK_BT_FILE.isFile(), pwr, ms, ign);
+                boolean silentNow = ComfortPolicy.isSilentParkedStandby(pwr, ms, ign);
 
                 if (ms == 0 || ms == 1) {
                     if (lastMobisSleeping == 1 && ms == 0) {
@@ -173,7 +171,7 @@ public final class CabinDaemon {
         int pwr = p == null ? -1 : p.readPowerStatusFast();
         int ms = p == null ? -1 : p.readMobisSleepingFast();
         int ign = p == null ? -1 : p.readIgnStatusFast();
-        return ComfortPolicy.isSilentParkedStandby(OPENLINK_BT_FILE.isFile(), pwr, ms, ign);
+        return ComfortPolicy.isSilentParkedStandby(pwr, ms, ign);
     }
 
     private static boolean startComfortServiceDirect(String action) {
@@ -248,7 +246,7 @@ public final class CabinDaemon {
             activeServer = srv;
             log("cabin telemetry bridge listening on 127.0.0.1:" + OccupantSignalProbe.DEFAULT_PORT);
         } catch (Throwable t) {
-            log("cabin telemetry bridge unavailable: " + t);
+            log("cabin telemetry bridge unavailable: " + t.getClass().getSimpleName());
         }
     }
 
@@ -329,9 +327,6 @@ public final class CabinDaemon {
 
     private static void log(String msg) {
         String line = "[hmgapi-comfort] " + msg;
-        System.out.println(line);
-        try {
-            Log.i(TAG, line);
-        } catch (Throwable ignored) {}
+        DiagnosticLog.i(TAG, line);
     }
 }

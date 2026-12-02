@@ -1257,19 +1257,16 @@ public final class ComfortPolicy {
      *    mobisSleeping == 1})—true unless the display is confirmed awake ({@code mobisSleeping == 0}).
      *  - Otherwise never true when BCM Ignition ({@code ignOn == 1}) is ON (active drive even with
      *    Radio/AV-Off, Utility Mode, or plugged-in IG ON).
-     *  - True when a parked standby marker ({@code /dev/.openlink-bt}) is present or Mobis
-     *    BlackScreen / AV-PowerOff ({@code mobisSleeping == 1}) is active with {@code ignOn != 1}.
+     *  - True when Mobis BlackScreen / AV-PowerOff ({@code mobisSleeping == 1}) is active
+     *    with {@code ignOn != 1}. No external application marker is used.
      */
     public static boolean isSilentParkedStandby(
-            boolean openLinkBtMarker, int powerStatus, int mobisSleeping, int ignOn) {
+            int powerStatus, int mobisSleeping, int ignOn) {
         if (powerStatus == 2 || powerStatus == 6 || powerStatus == 7) {
             return mobisSleeping != 0;
         }
         if (ignOn == 1) {
             return false;
-        }
-        if (openLinkBtMarker) {
-            return true;
         }
         if (mobisSleeping == 1) {
             return true;

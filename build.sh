@@ -1,9 +1,7 @@
 #!/bin/sh
-# Build, test, and sign installable HMG-API and NEMESIS packages into dist/:
+# Build, test, and sign installable HMG-API packages into dist/:
 #   dist/hmgapi-comfort-v<ver>.zip                 Signed HMG-API mod archive (for HMG-API catalogue / CLI)
 #   dist/hmgapi-comfort-v<ver>-hmgapi-usb.zip      FAT32 USB stick for HMG-API -> Updates
-#   dist/hmgapi-comfort-v<ver>-nemesis-package.zip NEMESIS Package Store archive (portal.xwtk.cloud/nemesis)
-#   dist/hmgapi-comfort-v<ver>-nemesis-usb.zip     FAT32 USB stick for NEMESIS auto-prompt install
 #   dist/SHA256SUMS
 #
 # Signing keys (kept private outside the repo; reuse the same keys for updates):
@@ -93,64 +91,19 @@ sh "$MOD/tools/unit/test.sh"
 HMGAPI_MOD_BUILD="$PWD/out/build/$MOD" sh "$MOD/test.sh"
 sh "$HMGAPI_SDK/bin/check-scripts.sh" "$MOD"
 
-echo "== 3. Sign HMG-API & NEMESIS installable packages =="
+echo "== 3. Sign HMG-API installable packages =="
 PKG_OUT=$(HMGAPI_MOD_BUILD="$PWD/out/build/$MOD" sh "$HMGAPI_SDK/bin/mkmodpkg.sh" "$MOD" "$HMGAPI_KEY")
 echo "$PKG_OUT"
 SIGNED_ZIP=$(echo "$PKG_OUT" | tail -1)
-sh "$HMGAPI_SDK/bin/mknemesismod.sh" "$SIGNED_ZIP"
-
 mkdir -p dist
 HMGAPI_ZIP="dist/${MOD}-v${VER}.zip"
 HMGAPI_USB="dist/${MOD}-v${VER}-hmgapi-usb.zip"
-NEM_PKG="dist/${MOD}-v${VER}-nemesis-package.zip"
-NEM_USB="dist/${MOD}-v${VER}-nemesis-usb.zip"
-
 cp "$SIGNED_ZIP" "$HMGAPI_ZIP"
-cp "out/dist/${MOD}-${VER}-nemesis-package.zip" "$NEM_PKG"
-cp "out/dist/${MOD}-${VER}-nemesis.zip" "$NEM_USB"
 UUID=$(java -cp "$HMGAPI_SDK/lib/hmgapi-engine.jar" hmgapi.engine.Signing uuid "${HMGAPI_KEY}.pub")
 if [ -n "${EXPECTED_AUTHOR_UUID:-}" ]; then
     test "$UUID" = "$EXPECTED_AUTHOR_UUID"
 fi
-
-# Replace bin/open.sh in NEMESIS package so NEMESIS Manager -> Launch opens Comfort directly,
-# retain standard same-author install checks, and wrap the HMG-API USB stick zip.
-python3 - "$MOD" "$VER" "$HMGAPI_ZIP" "$HMGAPI_USB" "$NEM_PKG" "$NEM_USB" "$UUID" <<'PY'
-import os, sys, zipfile
-
-mod, ver, hmg_zip, hmg_usb, nem_pkg, nem_usb, uuid = sys.argv[1:8]
-
-def read_from_zip(path, member):
-    with zipfile.ZipFile(path, "r") as z:
-        return z.read(member)
-
-def swap_in_zip(path, member, new_bytes):
-    with zipfile.ZipFile(path, "r") as z:
-        items = [(i, z.read(i)) for i in z.infolist()]
-    with zipfile.ZipFile(path, "w") as z:
-        for info, data in items:
-            z.writestr(info, new_bytes if info.filename == member else data)
-
-# Preserve upstream manager's same-author update check. Migration is explicit,
-# owner-directed removal with a settings backup, never implicit uninstall.
-post_sh = read_from_zip(nem_pkg, "scripts/postinstall.sh").decode("utf-8")
-os.makedirs("out/work", exist_ok=True)
-with open("out/work/postinstall-check.sh", "wb") as f:
-    f.write(post_sh.encode("utf-8"))
-
-open_sh = os.path.join(mod, "open.sh")
-if os.path.isfile(open_sh):
-    swap_in_zip(nem_pkg, "bin/open.sh", open(open_sh, "rb").read())
-swap_in_zip(nem_usb, f"packages/hmgapi.{mod}.zip", open(nem_pkg, "rb").read())
-
-with zipfile.ZipFile(hmg_usb, "w", zipfile.ZIP_STORED) as z:
-    zi = zipfile.ZipInfo(f"HMGAPI/updates/{mod}-v{ver}.zip", (2026, 1, 1, 0, 0, 0))
-    zi.compress_type = zipfile.ZIP_STORED
-    zi.external_attr = 0o644 << 16
-    z.writestr(zi, open(hmg_zip, "rb").read())
-PY
-sh "$HMGAPI_SDK/bin/check-scripts.sh" out/work/postinstall-check.sh
-
+python3 tools/package_usb.py "$HMGAPI_ZIP" "$HMGAPI_USB" "$MOD" "$VER"
 (cd dist && sha256sum *.zip > SHA256SUMS)
-echo "== Built installable packages (author key UUID: $UUID) =="
+echo "== Built installable HMG-API packages (author key UUID: $UUID) =="
 cat dist/SHA256SUMS
