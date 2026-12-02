@@ -4,7 +4,7 @@ Record exact SHA, CI run, vehicle/firmware, HMG-API version and results. Host CI
 
 ## Before signing
 - All pin, mod/package and emulator jobs pass on consolidated SHA.
-- Approved temporary icon integrated or explicitly waived; OEM background/font deferred.
+- Approved three-blade launcher artwork integrated; check all four 99×99 variants and APK icon. OEM background/font deferred.
 - Version 2.0.0, versionCode 16, app and mod IDs unchanged.
 - No standalone transport, startup dismissal, external standby marker or emulator receiver.
 - Settings upgrade preserves thresholds, units, policies; missing diagnostics/watchdog false; provider unchanged.

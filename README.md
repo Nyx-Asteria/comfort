@@ -27,7 +27,7 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
   - **Rear Heated Seats Policy** (`Off`, `-1 Step`, or `Match` up to 2 rear levels) on vehicles equipped with rear seat heaters.
 - **Optional Temperature Watchdog** — off by default; checks every 5 minutes (1–10 adjustable). Skips unchanged temperature; changed temperature evaluates exact target levels, modes and off, taking priority over manual levels when enabled. Initial startup, late boarding and bounded initial recovery remain independent.
 - **Opt-in diagnostics** — off by default. Comfort messages go to HMG-API Logs; export through its explicit problem-report workflow.
-- **Native Kia-style interface (development)** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and Advanced watchdog settings. OEM SystemUI retains status-bar ownership. OEM background and typography are deferred. Approved temporary icon transfer is pending. Existing app identity and settings provider remain unchanged.
+- **Native Kia-style interface (development)** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and Advanced watchdog settings. OEM SystemUI retains status-bar ownership. OEM background and typography are deferred. Launcher artwork uses an approved three-blade fan glyph with stock HMG-API day/night and disabled variants. Existing app identity and settings provider remain unchanged.
 
 ---
 
