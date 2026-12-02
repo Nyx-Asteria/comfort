@@ -42,7 +42,6 @@ public final class CabinDaemon {
     private CabinDaemon() {}
 
     public static void main(String[] args) {
-        DiagnosticLog.initDaemon();
         initSystemProperties();
         log("cabin telemetry daemon started");
 

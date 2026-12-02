@@ -166,7 +166,7 @@
       "type": "toggle",
       "default": false,
       "title": "Diagnostic logging",
-      "description": "Opt in to Comfort troubleshooting messages. Off by default; does not affect live climate control."
+      "description": "Off by default. Opt in here, then view Comfort messages in HMG-API Logs (Mods). Use HMG-API Logs > Record a problem to capture and export a troubleshooting report to USB. Disable after troubleshooting."
     },
     {
       "key": "app_theme",

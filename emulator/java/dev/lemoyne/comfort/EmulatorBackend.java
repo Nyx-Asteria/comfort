@@ -73,7 +73,6 @@ final class EmulatorBackend implements ComfortUiBackend {
     }
     public void addListener(Listener l){if(!listeners.contains(l))listeners.add(l);l.onStateUpdated(snapshot());}
     public void removeListener(Listener l){listeners.remove(l);}
-    public void exportDiagnostics(ExportResult result){result.complete("USB export unavailable in emulator");}
     public void triggerClimateNow(){
         if(!active()){status="Simulated climate check: powered cabin and connection required";emit();return;}
         boolean passengerActive=ComfortPolicy.isSeatAlreadyActive(car.readings(),"passenger");

@@ -80,13 +80,10 @@
   },
   "logs": {
     "tags": [
-      "HmgComfort"
+      "HMG-API"
     ],
     "match": [
       "[hmgapi-comfort]"
     ]
-  },
-  "usb": [
-    "ComfortLogs"
-  ]
+  }
 }

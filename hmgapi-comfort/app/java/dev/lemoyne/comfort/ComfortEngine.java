@@ -228,7 +228,6 @@ public final class ComfortEngine {
 
     private ComfortEngine(Context appContext) {
         this.appContext = appContext;
-        DiagnosticLog.initApp(appContext.getFilesDir());
         this.seatCaps = loadCachedSeatCapabilities(appContext);
         this.tempUnit = loadCachedTempUnit(appContext);
         refreshFromPublicStateFile();
@@ -380,36 +379,6 @@ public final class ComfortEngine {
      * debounced {@code setting-set} write so rapid stepper taps never snap back or
      * spawn concurrent {@code Engine publish-state} Dalvik forks.
      */
-    private boolean exportInProgress;
-    public synchronized void exportDiagnostics(final ComfortUiBackend.ExportResult result) {
-        if (exportInProgress) { result.complete("Comfort export already in progress"); return; }
-        exportInProgress = true;
-        new Thread("ComfortDiagnosticExport") {
-            @Override public void run() {
-                String message;
-                try {
-                    HmgApi api = HmgApi.connect().timeout(3000);
-                    java.util.List<String> paths = api.usbFolders();
-                    if (paths.isEmpty()) message = "Insert USB with ComfortLogs";
-                    else {
-                        byte[] app = DiagnosticLog.snapshot();
-                        byte[] cabin = new byte[0];
-                        boolean cabinAvailable = true;
-                        try { cabin = DiagnosticExport.daemonRecords(api.serviceLog("cabin")); }
-                        catch (IOException unavailable) { cabinAvailable = false; }
-                        message = DiagnosticExport.publish(paths, app, cabin);
-                        if (!cabinAvailable) message += " (cabin service log unavailable)";
-                    }
-                } catch (Exception e) {
-                    message = "Comfort diagnostic export failed: " + e.getClass().getSimpleName();
-                } finally {
-                    synchronized (ComfortEngine.this) { exportInProgress = false; }
-                }
-                result.complete(message);
-            }
-        }.start();
-    }
-
     public void applyUserConfig(ComfortConfig next) {
         if (next == null) return;
         synchronized (syncGuard) {
