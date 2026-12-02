@@ -86,6 +86,18 @@ eng apply
 check "setting override applies cleanly" 0 "$rc"
 has "public state reflects passenger_policy match" '"match"' "$(cat "$R/data/hmgapi/public/state.json")"
 has "public state exposes passenger_auto_detect setting" '"passenger_auto_detect"' "$(cat "$R/data/hmgapi/public/state.json")"
+check "legacy settings inherit diagnostics off and watchdog off" yes "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["mods"]["hmgapi-comfort"]["settings"]; print("yes" if s["diagnostics_enabled"] is False and s["watchdog_enabled"] is False and s["heat_high_f"]==28 else "no")' "$R/data/hmgapi/public/state.json")"
+
+printf '{"diagnostics_enabled":true,"watchdog_enabled":true,"watchdog_minutes":7,"heat_high_f":28}' > "$R/data/hmgapi/settings/hmgapi-comfort.json"
+eng apply
+check "explicit opt-in settings apply" 0 "$rc"
+check "published opt-in is Boolean true" yes "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["mods"]["hmgapi-comfort"]["settings"]; print("yes" if s["diagnostics_enabled"] is True and s["watchdog_enabled"] is True and s["watchdog_minutes"]==7 else "no")' "$R/data/hmgapi/public/state.json")"
+
+printf '{"diagnostics_enabled":false,"watchdog_enabled":false,"heat_high_f":28}' > "$R/data/hmgapi/settings/hmgapi-comfort.json"
+eng apply
+check "explicit opt-out settings apply" 0 "$rc"
+check "published opt-out is Boolean false" yes "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["mods"]["hmgapi-comfort"]["settings"]; print("yes" if s["diagnostics_enabled"] is False and s["watchdog_enabled"] is False and s["heat_high_f"]==28 else "no")' "$R/data/hmgapi/public/state.json")"
+
 
 eng remove hmgapi-comfort
 check "engine remove succeeds" 0 "$rc"

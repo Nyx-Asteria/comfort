@@ -1,3 +1,9 @@
+# Comfort 2.0.0 — combined functional regression and icon coordination
+
+2026-12-01. Packaging 500480f CI 46787801586 all jobs passed. Owner is handling icons separately; do not touch icon assets or rewrite branch history while concurrent work may land. Add combined pure policy + simulated vehicle sequence for solo startup, late boarding, same-occupant manual off, unchanged-temperature skip, changed-temperature exact restoration, neutral off, summer ventilation and inactive/disabled gates. Correct emulator backend boarding acknowledgement and manual-run tracker seeding to match production. Package tests now verify actual SDK published legacy defaults and explicit opt-in/opt-out Boolean values. No production climate logic changes. Host integration is not execution of the actual APK or Binder transport. CI pending; final emulator/vehicle gates and signed artifacts remain. Consolidation deferred until icon work coordinated; no signing/publication. Handoff maintained.
+
+---
+
 # Comfort 2.0.0 — HMG-API release metadata and packaging cleanup
 
 2026-12-01. Prior standby removal 79074cb CI 46787203414 passed. Set mod/APK 2.0.0 and versionCode 16; preserve IDs, author credit, SDK and runtime floor. Remove inherited Nemesis release wrapper and open.sh installer; retain conflict metadata and shared SDK compatibility tests (disposable wrapper artifacts not distributable). Add byte-identical HMG-API USB wrapper and host tests, exact approved SHA manual signing gate and two archive checksum checks. No signing/publication executed. Update README, signing handoff and validation checklist. Temporary icon transfer, final regression and consolidation remain. No runtime or companion changes. CI pending.
