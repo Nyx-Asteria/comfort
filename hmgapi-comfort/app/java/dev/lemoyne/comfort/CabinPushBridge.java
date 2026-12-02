@@ -241,7 +241,7 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                 throw new NoSuchMethodException("DatcStatus missing getAmbientTempF/C");
             }
         } catch (Throwable t) {
-            DiagnosticLog.w(TAG, "[hmgapi-comfort] DATC push bridge unavailable: " + t);
+            DiagnosticLog.w(TAG, "[hmgapi-comfort] DATC push bridge unavailable: " + t.getClass().getSimpleName());
             txOnDatcStatus = -1;
         }
 
@@ -261,7 +261,7 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
             txField.setAccessible(true);
             txOnBcmHeating = txField.getInt(null);
         } catch (Throwable t) {
-            DiagnosticLog.w(TAG, "[hmgapi-comfort] BCM push bridge unavailable: " + t);
+            DiagnosticLog.w(TAG, "[hmgapi-comfort] BCM push bridge unavailable: " + t.getClass().getSimpleName());
             txOnBcmHeating = -1;
         }
     }
@@ -542,7 +542,7 @@ final class CabinPushBridge implements OccupantSignalProbe.PushTelemetrySource {
                     data.enforceInterface(descriptor);
                     onCallback(data);
                 } catch (Throwable t) {
-                    DiagnosticLog.w(TAG, "[hmgapi-comfort] callback " + code + " error: " + t);
+                    DiagnosticLog.w(TAG, "[hmgapi-comfort] callback " + code + " error: " + t.getClass().getSimpleName());
                 }
             }
             if (reply != null) {

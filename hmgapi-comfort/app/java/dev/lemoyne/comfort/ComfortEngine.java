@@ -229,6 +229,7 @@ public final class ComfortEngine {
 
     private ComfortEngine(Context appContext) {
         this.appContext = appContext;
+        DiagnosticLog.initApp(appContext.getFilesDir());
         this.seatCaps = loadCachedSeatCapabilities(appContext);
         this.tempUnit = loadCachedTempUnit(appContext);
         refreshFromPublicStateFile();
@@ -449,12 +450,12 @@ public final class ComfortEngine {
                         if (attempt == 0 && syncGuard.msUntilNextSave(SystemClock.elapsedRealtime()) < 0L) {
                             sleepQuietly(300);
                         } else {
-                            DiagnosticLog.w(TAG, "[hmgapi-comfort] settings save failed: " + err);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] settings save failed: " + err.getClass().getSimpleName());
                         }
                     }
                 }
             } catch (Throwable err) {
-                DiagnosticLog.w(TAG, "[hmgapi-comfort] settings encode failed: " + err);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] settings encode failed: " + err.getClass().getSimpleName());
             } finally {
                 synchronized (syncGuard) {
                     syncGuard.onSaveFinished(SystemClock.elapsedRealtime());
@@ -720,7 +721,7 @@ public final class ComfortEngine {
                                 reloadSettings = false;
                             }
                         } catch (IOException e) {
-                            DiagnosticLog.w(TAG, "[hmgapi-comfort] settings read retry later: " + e);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] settings read retry later: " + e.getClass().getSimpleName());
                         }
                     }
                 }
@@ -808,7 +809,7 @@ public final class ComfortEngine {
                         ? 1200L : (driveTracker.isCompleted() ? 3500L : 2500L);
                 waitQuietly(pollSleepMs);
             } catch (Throwable t) {
-                DiagnosticLog.w(TAG, "[hmgapi-comfort] loop error: " + t);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] loop error: " + t.getClass().getSimpleName());
                 notifyListeners();
                 waitQuietly(1500L);
             }
@@ -838,7 +839,7 @@ public final class ComfortEngine {
                 cabin = readMergedTelemetry(api);
                 v = lastReadings;
             } catch (IOException e) {
-                DiagnosticLog.w(TAG, "[hmgapi-comfort] vehicle read retry during climate wait: " + e);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] vehicle read retry during climate wait: " + e.getClass().getSimpleName());
                 sleepQuietly(1200);
                 continue;
             }
@@ -1093,7 +1094,7 @@ public final class ComfortEngine {
             try {
                 preflight = readMergedTelemetry(api);
             } catch (IOException e) {
-                DiagnosticLog.w(TAG, "[hmgapi-comfort] command preflight read failed: " + e);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] command preflight read failed: " + e.getClass().getSimpleName());
                 attempt++;
                 sleepQuietly(2000);
                 continue;
@@ -1147,26 +1148,26 @@ public final class ComfortEngine {
                             } else {
                                 candidates.add(actual);
                             }
-                            DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback (" + actual + "): " + msg2);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback (" + actual + "): " + "HMG-API refusal");
                         } catch (IOException e2) {
                             candidates.add(actual);
-                            DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback I/O (" + actual + "): " + e2);
+                            DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback I/O (" + actual + "): " + e2.getClass().getSimpleName());
                         }
                     } else if (msg.contains("waiting for the owner")) {
                         waitingOwner = true;
                         candidates.add(actual);
                     } else if (ComfortPolicy.isPermanentCommandRefusal(msg)) {
                         hadPermanentRefusal = true;
-                        DiagnosticLog.w(TAG, "[hmgapi-comfort] permanent command refusal (" + act + "): " + msg);
+                        DiagnosticLog.w(TAG, "[hmgapi-comfort] permanent command refusal (" + act + "): " + "HMG-API refusal");
                     } else {
                         candidates.add(actual);
                         DiagnosticLog.w(TAG, "[hmgapi-comfort] transient command failure (" + act + ", attempt "
-                                + (attempt + 1) + "): " + msg);
+                                + (attempt + 1) + "): " + "HMG-API refusal");
                     }
                 } catch (IOException e) {
                     candidates.add(actual);
                     DiagnosticLog.w(TAG, "[hmgapi-comfort] command I/O error (" + act + ", attempt "
-                            + (attempt + 1) + "): " + e);
+                            + (attempt + 1) + "): " + e.getClass().getSimpleName());
                 }
                 sleepQuietly(250);
             }
@@ -1204,7 +1205,7 @@ public final class ComfortEngine {
                 }
                 pending = retry;
             } catch (IOException e) {
-                DiagnosticLog.w(TAG, "[hmgapi-comfort] verification read failed: " + e);
+                DiagnosticLog.w(TAG, "[hmgapi-comfort] verification read failed: " + e.getClass().getSimpleName());
                 pending = candidates;
             }
         }

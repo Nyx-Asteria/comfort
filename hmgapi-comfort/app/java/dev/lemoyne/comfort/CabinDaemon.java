@@ -43,6 +43,7 @@ public final class CabinDaemon {
     private CabinDaemon() {}
 
     public static void main(String[] args) {
+        DiagnosticLog.initDaemon();
         initSystemProperties();
         log("cabin telemetry daemon started");
 
@@ -247,7 +248,7 @@ public final class CabinDaemon {
             activeServer = srv;
             log("cabin telemetry bridge listening on 127.0.0.1:" + OccupantSignalProbe.DEFAULT_PORT);
         } catch (Throwable t) {
-            log("cabin telemetry bridge unavailable: " + t);
+            log("cabin telemetry bridge unavailable: " + t.getClass().getSimpleName());
         }
     }
 

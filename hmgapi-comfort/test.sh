@@ -17,6 +17,7 @@ DEX_STRINGS=$(unzip -p "$B/app/Comfort.apk" classes.dex | strings)
 has "apk contains ComfortService" "Ldev/lemoyne/comfort/ComfortService;" "$DEX_STRINGS"
 has "apk contains ComfortEngine" "Ldev/lemoyne/comfort/ComfortEngine;" "$DEX_STRINGS"
 has "apk contains ComfortPolicy" "Ldev/lemoyne/comfort/ComfortPolicy;" "$DEX_STRINGS"
+has "apk contains bounded DiagnosticStore" "Ldev/lemoyne/comfort/DiagnosticStore;" "$DEX_STRINGS"
 has "apk contains gated DiagnosticLog" "Ldev/lemoyne/comfort/DiagnosticLog;" "$DEX_STRINGS"
 check "diagnostic logging defaults off" False "$(python3 -c 'import json,sys; print(next(x["default"] for x in json.load(open(sys.argv[1]))["settings"] if x["key"]=="diagnostics_enabled"))' "$M/settings.json")"
 check "only central diagnostic sink uses android Log" yes "$(python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); print("yes" if all("android.util.Log" not in f.read_text() for f in p.glob("*.java") if f.name!="DiagnosticLog.java") else "no")' "$M/app/java/dev/lemoyne/comfort")"

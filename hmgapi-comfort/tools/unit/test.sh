@@ -8,5 +8,9 @@ javac --release 8 -Xlint:-options -d "$T" \
     "$MOD/app/java/dev/lemoyne/comfort/CabinDisplay.java" \
     "$MOD/app/java/dev/lemoyne/comfort/ComfortPolicy.java" \
     "$MOD/app/java/dev/lemoyne/comfort/OccupantSignalProbe.java" \
+    "$MOD/app/java/dev/lemoyne/comfort/DiagnosticStore.java" \
+    "$HERE/DiagnosticStoreTest.java" \
     "$HERE/ComfortPolicyTest.java"
 java -cp "$T" dev.lemoyne.comfort.ComfortPolicyTest
+
+java -cp "$T" dev.lemoyne.comfort.DiagnosticStoreTest
