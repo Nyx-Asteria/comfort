@@ -31,6 +31,6 @@ Use HMG-API 1.1.0 for initial validation. Back up settings before migrating from
 
 ## Validation and limitations
 
-Development icon checkpoint 6f6d38c passed CI 46831143074. Exact consolidated-head CI and permanent signing must pass before publication. Owner emulator screenshots confirm Kia rear-seat layout and Hyundai Dark appearance. Host policy and packaging tests are not physical hardware validation. Primary target is 2022 US Kia K5 EX DL322 (260507); actual 2.0.0 vehicle validation remains pending. Historical upstream Ioniq 5 testing is not a new compatibility claim. Hyundai palette approximations and deferred OEM typography/background remain known limitations. Genesis appearance is reserved for a later version.
+Development icon checkpoint 6f6d38c passed CI 46831143074. The manually dispatched Release workflow runs CI and permanent signing on its exact source revision before publication. Owner emulator screenshots confirm Kia rear-seat layout and Hyundai Dark appearance. Host policy and packaging tests are not physical hardware validation. Primary target is 2022 US Kia K5 EX DL322 (260507); actual 2.0.0 vehicle validation remains pending. Historical upstream Ioniq 5 testing is not a new compatibility claim. Hyundai palette approximations and deferred OEM typography/background remain known limitations. Genesis appearance is reserved for a later version.
 
 See [release validation](docs/release-validation.md) and [emulator instructions](docs/emulator.md). Upstream author attribution and AGPL-3.0 retained.

@@ -1,18 +1,15 @@
-# Owner-signed internal candidate; no release creation.
-# MOD_KEY, MOD_KEY_PUB and APP_KEY_P12 are base64-encoded files.
-name: Sign internal candidate
+# Explicit release dispatch; tests and permanent signing run on the selected revision.
+name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      approved_sha:
-        description: 'Exact CI-verified 2.0.0 commit approved for internal signing'
-        required: true
-        type: string
+
+concurrency:
+  group: comfort-release
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  actions: read
 
 env:
   MOD: hmgapi-comfort
@@ -20,7 +17,12 @@ env:
   HMGAPI_REPO: Open-HMG/HMG-API
 
 jobs:
+  validate:
+    if: github.ref == 'refs/heads/2.0.0' || github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
   check-secrets:
+    needs: validate
     runs-on: ubuntu-24.04
     outputs:
       has_key: ${{ steps.k.outputs.has_key }}
@@ -40,29 +42,27 @@ jobs:
 
   release:
     needs: check-secrets
-    if: github.ref == 'refs/heads/2.0.0' && needs.check-secrets.outputs.has_key == 'true'
+    if: needs.check-secrets.outputs.has_key == 'true'
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check internal candidate version
-        env:
-          APPROVED_SHA: ${{ inputs.approved_sha }}
-        run: |
-          test "$APPROVED_SHA" = "$GITHUB_SHA"
-          v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$MOD/mod.json")
-          test "$v" = 2.0.0
-          echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$' || { echo "$v: expected semver"; exit 1; }
-          echo "VERSION=$v" >> "$GITHUB_ENV"
-
-      - name: Require successful CI on approved commit
+      - name: Check release version and absence of existing tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=2.0.0&status=success" --jq '.workflow_runs | length')
-          test "$count" -gt 0 || { echo "No successful CI for the exact approved commit"; exit 1; }
+          set -eu
+          v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$MOD/mod.json")
+          test "$v" = 2.0.0
+          test -f artwork/tile.png
+          test -f Spark-Manifest.json
+          if gh release view "v$v" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          test -z "$(git ls-remote --tags origin "refs/tags/v$v")"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
@@ -122,6 +122,10 @@ jobs:
           echo "HMGAPI_SDK=$S" >> "$GITHUB_ENV"
           pip install --require-hashes -r "$S/requirements.txt"
 
+      - name: Install Android SDK
+        run: |
+          printf 'y\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-19" "build-tools;35.0.0"
+
       - name: Build and sign installable packages
         env:
           MOD_KEY: ${{ secrets.MOD_KEY }}
@@ -157,6 +161,14 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/keys"
       - uses: actions/upload-artifact@v4
         with:
-          name: comfort-SIGNED-INTERNAL-${{ github.sha }}
+          name: comfort-SIGNED-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
+
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "v$VERSION" "dist/hmgapi-comfort-v$VERSION.zip" "dist/hmgapi-comfort-v$VERSION-hmgapi-usb.zip" dist/SHA256SUMS --target "$GITHUB_SHA" --title "Comfort $VERSION" --notes-file RELEASE_NOTES.md --latest

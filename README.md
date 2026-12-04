@@ -47,7 +47,7 @@ Comfort supports [SPARK (Software Package Administration & Repository Kit)](http
 
 ## Installation
 
-Install HMG-API first. 2.0.0 distribution (publication pending owner-key signing):
+Install HMG-API first. 2.0.0 distribution (published by the Release workflow):
 
 | Release asset | Use |
 |---|---|
