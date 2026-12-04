@@ -43,7 +43,7 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
 
 ## SPARK support
 
-Comfort supports [SPARK (Software Package Administration & Repository Kit)](https://github.com/Nyx-Asteria/HMG-API-Utilities). Add `https://github.com/Nyx-Asteria/hmgapi-comfort` in SPARK’s Repositories page, or download the root [Spark-Manifest.json](Spark-Manifest.json) and import it using Import file. The manifest supplies package identity, artwork and release asset mappings. SPARK is optional; manual installation remains supported.
+Comfort supports [SPARK (Software Package Administration & Repository Kit)](https://github.com/Nyx-Asteria/HMG-API-Utilities). Add `https://github.com/Nyx-Asteria/comfort` in SPARK’s Repositories page, or download the root [Spark-Manifest.json](Spark-Manifest.json) and import it using Import file. The manifest supplies package identity, artwork and release asset mappings. SPARK is optional; manual installation remains supported.
 
 ## Installation
 
