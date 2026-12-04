@@ -2,13 +2,13 @@ name: Generate Comfort tile
 on:
   workflow_dispatch:
   push:
-    branches: ["main"]
+    branches: ["2.0.0"]
     paths: ["artwork/render_tile.py"]
 permissions:
   contents: write
 jobs:
   artwork:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/2.0.0'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -19,4 +19,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add artwork/tile.png
           git diff --cached --quiet || git commit -m "Render approved Comfort tile"
-          git push origin HEAD:main
+          git push origin HEAD:2.0.0
