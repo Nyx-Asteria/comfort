@@ -9,3 +9,5 @@ cp hmgapi-comfort/icons/icon_night.png hmgapi-comfort/app/res/drawable-night-xhd
 ```
 
 Original colors remain in the source; the launcher follows OEM gradient/disabled palettes. Do not regenerate the fan shape without owner approval.
+
+SPARK tile: owner-approved sandstone airflow background, #CBB79C with #DDCCB4, #B6A087 and #A9937B contours kept clear of the original fan; dark brown lettering. Reproduce with artwork/render_tile.py. Icon and native launcher assets are unchanged.
