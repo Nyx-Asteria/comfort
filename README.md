@@ -1,4 +1,6 @@
-# Comfort (`hmgapi-comfort`)
+<p align="center"><img src="artwork/tile.png" alt="Comfort" width="600"></p>
+
+Automatic seat and steering wheel heating, and seat ventilation. Features themes inspired by Kia and Hyundai and a shared API for other packages.
 
 A native Kia-style cabin comfort automation mod for **Hyundai, Kia, and Genesis Gen5W** widescreen head units running **[HMG-API](https://github.com/Open-HMG/HMG-API)** (`>= 1.0.0`).
 
@@ -38,6 +40,10 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
 - HMG-API 1.1.0 is the pinned build/test SDK; declared runtime floor remains 1.0.0. No standalone Nemesis installer or runtime.
 
 ---
+
+## SPARK support
+
+Comfort supports [SPARK (Software Package Administration & Repository Kit)](https://github.com/Nyx-Asteria/HMG-API-Utilities). Add `https://github.com/Nyx-Asteria/hmgapi-comfort` in SPARK’s Repositories page, or download the root [Spark-Manifest.json](Spark-Manifest.json) and import it using Import file. The manifest supplies package identity, artwork and release asset mappings. SPARK is optional; manual installation remains supported.
 
 ## Installation
 

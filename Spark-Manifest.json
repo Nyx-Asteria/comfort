@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/Nyx-Asteria/hmgapi-comfort",
+  "packages": [
+    {
+      "id": "hmgapi-comfort",
+      "internalId": "hmgapi-comfort",
+      "name": "Comfort",
+      "author": "lemoyneiv",
+      "forkBy": "Nyx-Asteria",
+      "upstreamRepository": "https://github.com/lemoyneiv/hmgapi-comfort",
+      "description": "Automatic seat and steering wheel heating, and seat ventilation. Features themes inspired by Kia and Hyundai and a shared API for other packages.",
+      "icon": "artwork/icon.png",
+      "tile": "artwork/tile.png",
+      "previews": []
+    }
+  ],
+  "distribution": [
+    {
+      "assetPattern": "hmgapi-comfort-v2.0.0.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v2.0.0-hmgapi-usb.zip",
+      "format": "wrapper",
+      "packages": [
+        "hmgapi-comfort"
+      ],
+      "members": [
+        {
+          "package": "hmgapi-comfort",
+          "path": "HMGAPI/updates/hmgapi-comfort-v2.0.0.zip"
+        }
+      ]
+    }
+  ]
+}
