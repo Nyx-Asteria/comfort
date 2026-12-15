@@ -12,29 +12,129 @@
       "description": "Automatic seat and steering wheel heating, and seat ventilation. Features themes inspired by Kia and Hyundai and a shared API for other packages.",
       "icon": "artwork/icon.png",
       "tile": "artwork/tile.png",
-      "previews": []
+      "previews": [],
+      "longDescription": "HMG-API-only Comfort fork with automatic seat and steering wheel heating, front-seat ventilation, occupancy-aware policies and Kia/Hyundai themes. Includes an optional threshold provider for compatible Nyx CarPlay Ultra builds. Comfort retains automation and validation; upstream vehicle results do not establish fork compatibility.",
+      "categories": [
+        "nyx-asteria",
+        "hmg-api",
+        "comfort",
+        "automation"
+      ],
+      "tags": [
+        "Climate",
+        "Heated Seats",
+        "Ventilated Seats",
+        "Heated Steering Wheel",
+        "Automation"
+      ],
+      "lifecycle": {
+        "status": "experimental"
+      },
+      "compatibleFrameworks": [
+        {
+          "id": "hmgapi",
+          "version": ">=1.0.0"
+        }
+      ],
+      "documentation": [
+        {
+          "label": "Official documentation",
+          "url": "https://github.com/Nyx-Asteria/comfort#readme"
+        },
+        {
+          "label": "Release downloads",
+          "url": "https://github.com/Nyx-Asteria/comfort/releases"
+        }
+      ],
+      "support": [
+        {
+          "label": "Report an issue",
+          "url": "https://github.com/Nyx-Asteria/comfort/issues"
+        }
+      ],
+      "installationWarnings": [
+        "Enable the appropriate HMG-API climate permissions for equipped features.",
+        "Do not run competing automatic seat-heating packages concurrently. Back up settings before migration from a different signer.",
+        "Physical validation of this fork remains pending. Diagnostics use HMG-API problem reports, not a separate Comfort USB log folder."
+      ],
+      "requiredEquipment": [
+        "Factory seat heating or ventilation equipment"
+      ],
+      "license": "AGPL-3.0"
     }
   ],
   "distribution": [
     {
-      "assetPattern": "hmgapi-comfort-v2.0.0.zip",
+      "assetPattern": "hmgapi-comfort-v*0.zip",
       "format": "standalone",
       "packages": [
         "hmgapi-comfort"
       ]
     },
     {
-      "assetPattern": "hmgapi-comfort-v2.0.0-hmgapi-usb.zip",
-      "format": "wrapper",
+      "assetPattern": "hmgapi-comfort-v*1.zip",
+      "format": "standalone",
       "packages": [
         "hmgapi-comfort"
-      ],
-      "members": [
-        {
-          "package": "hmgapi-comfort",
-          "path": "HMGAPI/updates/hmgapi-comfort-v2.0.0.zip"
-        }
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*2.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*3.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*4.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*5.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*6.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*7.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*8.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
+      ]
+    },
+    {
+      "assetPattern": "hmgapi-comfort-v*9.zip",
+      "format": "standalone",
+      "packages": [
+        "hmgapi-comfort"
       ]
     }
-  ]
+  ],
+  "maintainer": "Nyx-Asteria",
+  "manifestVersion": 2
 }
