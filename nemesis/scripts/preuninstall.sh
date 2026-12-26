@@ -13,9 +13,5 @@ if [ -f "$STAGE/NEMESIS.data" ] && grep -q '^id=nyx.comfort.gen5w$' "$STAGE/NEME
     exit 0
 fi
 rm -f "$BAK"
-if [ -z "$ROOT" ] && [ -f standalone/apk-owned ] && [ ! -x /system/bin/hmgapid ]; then
-    am force-stop dev.lemoyne.comfort >/dev/null 2>&1 || true
-    out=$(pm uninstall dev.lemoyne.comfort 2>&1) || { echo "$out"; exit 1; }
-    case "$out" in *Success*) ;; *) echo "$out"; exit 1 ;; esac
-fi
+# Native Nemesis owns APK removal; no manual package-manager operations.
 exit 0

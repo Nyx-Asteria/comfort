@@ -36,7 +36,7 @@ def build(apk,icon,template,pkg,usb,version):
         add(z,"NEMESIS.data",render("NEMESIS.data.in"))
         add(z,"app/Comfort.apk",apk.read_bytes())
         add(z,"icons/icon.png",icon.read_bytes())
-        for path in ("bin/open.sh","bin/service.sh","scripts/preinstall.sh","scripts/postinstall.sh","scripts/preuninstall.sh"):
+        for path in ("bin/service.sh","scripts/preinstall.sh","scripts/postinstall.sh","scripts/preuninstall.sh"):
             add(z,path,(template/path).read_bytes(),True)
     member=f"packages/{PKG}.zip"
     with zipfile.ZipFile(usb,"w") as z:

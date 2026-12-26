@@ -15,9 +15,10 @@ postinstall=scripts/postinstall.sh
 preuninstall=scripts/preuninstall.sh
 
 [app.0]
-kind=sh
-path=bin/open.sh
-uid=root
+kind=apk
+path=app/Comfort.apk
+package=dev.lemoyne.comfort
+component=dev.lemoyne.comfort/dev.lemoyne.comfort.MainActivity
 
 [service.0]
 name=cabin

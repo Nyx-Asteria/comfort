@@ -2,11 +2,19 @@
 # Nemesis svcmgr owns restart, not a redundant shell restart loop.
 set -e
 DIR=$(cd "${0%/*}/.." && pwd)
-[ -f "$DIR/standalone/enabled" ] || exit 0
-[ ! -x /system/bin/hmgapid ] || exit 0
 APK="$DIR/app/Comfort.apk"
-[ -f "$APK" ]
-while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done
+# The supervisor may start us before postinstall has completed. Stay idle until
+# the APK, settings and Dalvik data directory are all prepared, not crash-loop.
+while :; do
+    if [ -f "$DIR/standalone/enabled" ] && [ -f "$APK" ] &&
+       [ -f "$DIR/state/settings.json" ] && [ -d "$DIR/run/dalvik-cache" ] &&
+       [ ! -x /system/bin/hmgapid ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
+        case "$(pm path dev.lemoyne.comfort 2>/dev/null)" in
+            package:*) break ;;
+        esac
+    fi
+    sleep 3
+done
 if [ -z "$BOOTCLASSPATH" ] && [ -f /init.environ.rc ]; then
     while read _k _n _v; do
         if [ "$_k" = export ] && [ "$_n" = BOOTCLASSPATH ] && [ -n "$_v" ]; then

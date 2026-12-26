@@ -4,15 +4,11 @@ umask 022
 [ ! -x "${ROOT:-}/system/bin/hmgapid" ] || exit 1
 mkdir -p standalone state run/dalvik-cache
 rm -f standalone/enabled
-# Avoid setting global boot properties or uninstalling on an APK certificate mismatch.
-if [ -z "$ROOT" ]; then
-    [ "$(getprop sys.boot_completed)" = 1 ] || { echo "Android must be booted for the RC1 install"; exit 1; }
-    out=$(pm install -r "$PWD/app/Comfort.apk" 2>&1) || { echo "$out"; exit 1; }
-    case "$out" in
-        *Success*) ;;
-        *) echo "$out"; exit 1 ;;
-    esac
-    : > standalone/apk-owned
+# Native Nemesis has already installed the app. Do not install it a second time.
+if [ -z "${ROOT:-}" ]; then
+    [ "$(getprop sys.boot_completed)" = 1 ] || { echo "Android is not ready"; exit 1; }
+    out=$(pm path dev.lemoyne.comfort 2>&1) || { echo "$out"; exit 1; }
+    case "$out" in package:*) ;; *) echo "Comfort APK is not registered: $out"; exit 1 ;; esac
     chown 1000:1000 state run run/dalvik-cache
 fi
 BAK="${ROOT:-}/data/nemesis/nyx-comfort-settings.bak"
