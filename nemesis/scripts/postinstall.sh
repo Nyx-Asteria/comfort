@@ -20,7 +20,7 @@ if [ -f "$BAK" ]; then
     cp "$BAK" state/settings.json
     rm -f "$BAK"
 fi
-if [ ! -f state/settings.json ]; then printf '{}\n' > state/settings.json; fi
+if [ ! -f state/settings.json ]; then echo '{}' > state/settings.json; fi
 if [ -z "$ROOT" ]; then chown 1000:1000 state/settings.json; fi
 chmod 0755 state standalone
 chmod 0644 state/settings.json
