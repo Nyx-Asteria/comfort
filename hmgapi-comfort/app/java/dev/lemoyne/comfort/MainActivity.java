@@ -334,7 +334,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
                 if(lp.height!=height){lp.height=height;temp.setLayoutParams(lp);}
                 String ignition=snapshot.cabinState.ignOn==1?"Ignition on":
                         snapshot.cabinState.ignOn==0?"Ignition standby":"Ignition unknown";
-                power.setText(ignition+" · "+(snapshot.connected?"HMG-API":"Disconnected"));
+                power.setText(ignition+" · "+(snapshot.connected?snapshot.backendName:"Disconnected"));
             }});
             final KiaControls.TemperatureSpectrum spectrum=new KiaControls.TemperatureSpectrum(k);
             weather.addView(spectrum,new LinearLayout.LayoutParams(-1,d(39)));

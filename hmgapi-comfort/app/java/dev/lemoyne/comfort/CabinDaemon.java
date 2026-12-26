@@ -36,12 +36,17 @@ public final class CabinDaemon {
 
     private static volatile OccupantSignalProbe activeProbe;
     private static volatile OccupantSignalProbe.LoopbackServer activeServer;
+    private static StandaloneTransport.Server standaloneServer;
+    private static StandaloneVehicleBridge standaloneBridge;
+    private static boolean standalone;
     private static volatile boolean modDisabled = false;
     private static long lastStateMtime = -1L;
 
     private CabinDaemon() {}
 
     public static void main(String[] args) {
+        standalone = args.length == 1 && "standalone".equals(args[0]);
+        if (standalone && !StandaloneVehicleBridge.standaloneEnabled()) return;
         initSystemProperties();
         log("cabin telemetry daemon started");
 
@@ -67,6 +72,8 @@ public final class CabinDaemon {
 
         // Resident QuickBoot STR, wake.sh, Mobis BlackScreen/AV-Off, and ComfortService supervisor
         while (true) {
+            if (standalone && !StandaloneVehicleBridge.standaloneEnabled()) return;
+            if (standalone && standaloneServer != null && !standaloneServer.healthy()) System.exit(1);
             sleepQuietly(wasSilent ? 1500L : 200L);
             refreshEnabledState(false);
 
@@ -95,6 +102,7 @@ public final class CabinDaemon {
                         mobisWoke = true;
                     } else if (lastMobisSleeping == 0 && ms == 1 && ign != 1 && p != null) {
                         p.onWake();
+                        if (standaloneBridge != null) standaloneBridge.onWake();
                     }
                     lastMobisSleeping = ms;
                 }
@@ -118,6 +126,7 @@ public final class CabinDaemon {
                 OccupantSignalProbe p = activeProbe;
                 if (p != null) {
                     p.onWake();
+                    if (standaloneBridge != null) standaloneBridge.onWake();
                 }
                 if (startComfortServiceDirect(ComfortService.ACTION_MOBIS_SCREEN_ON)) {
                     serviceStartedOnce = true;
@@ -131,6 +140,7 @@ public final class CabinDaemon {
                 OccupantSignalProbe p = activeProbe;
                 if (p != null) {
                     p.onWake();
+                    if (standaloneBridge != null) standaloneBridge.onWake();
                 }
                 if (startComfortServiceDirect(ComfortService.ACTION_MOBIS_SCREEN_ON)) {
                     serviceStartedOnce = true;
@@ -158,8 +168,11 @@ public final class CabinDaemon {
             } else if (now - lastSupervisorMs >= 60000L) {
                 lastSupervisorMs = now;
                 OccupantSignalProbe.LoopbackServer srv = activeServer;
-                if (srv == null || srv.msSinceLastClient() > 45000L) {
-                    startComfortServiceDirect(ComfortService.ACTION_ENSURE_RUNNING);
+                long since = standalone ? (standaloneServer == null ? Long.MAX_VALUE : standaloneServer.msSinceLastClient())
+                        : (srv == null ? Long.MAX_VALUE : srv.msSinceLastClient());
+                if (since > 45000L) {
+                    boolean started = startComfortServiceDirect(ComfortService.ACTION_ENSURE_RUNNING);
+                    log("service supervisor recovery " + (started ? "requested" : "unavailable"));
                 }
             }
         }
@@ -174,7 +187,8 @@ public final class CabinDaemon {
     }
 
     private static boolean startComfortServiceDirect(String action) {
-        if (!"1".equals(getProp("sys.boot_completed")) || modDisabled) {
+        if (!"1".equals(getProp("sys.boot_completed")) || modDisabled
+                || (standalone && !StandaloneVehicleBridge.standaloneEnabled())) {
             return false;
         }
         try {
@@ -239,6 +253,13 @@ public final class CabinDaemon {
                 new OccupantSignalProbe.ReflectionGen5wSignalSource(new CabinPushBridge()));
         activeProbe = probe;
         try {
+            if (standalone) {
+                standaloneBridge = new StandaloneVehicleBridge();
+                standaloneServer = new StandaloneTransport.Server(probe,standaloneBridge);
+                standaloneServer.start();
+                log("Nemesis cabin bridge started");
+                return;
+            }
             OccupantSignalProbe.LoopbackServer srv =
                     new OccupantSignalProbe.LoopbackServer(probe, OccupantSignalProbe.DEFAULT_PORT);
             srv.start();
@@ -246,10 +267,15 @@ public final class CabinDaemon {
             log("cabin telemetry bridge listening on 127.0.0.1:" + OccupantSignalProbe.DEFAULT_PORT);
         } catch (Throwable t) {
             log("cabin telemetry bridge unavailable: " + t.getClass().getSimpleName());
+            if (standalone) System.exit(1);
         }
     }
 
     private static void refreshEnabledState(boolean force) {
+        if (standalone) {
+            modDisabled = !StandaloneVehicleBridge.standaloneEnabled();
+            return;
+        }
         long mtime = STATE_FILE.isFile() ? STATE_FILE.lastModified() : 0L;
         if (!force && mtime == lastStateMtime) return;
         if (mtime > 0L) {

@@ -118,6 +118,10 @@ public final class ComfortService extends Service {
     }
 
     private void checkEnabledAndReload() {
+        if (!StandaloneVehicleBridge.isHmgApiInstalled()) {
+            if (engine != null) engine.requestSettingsReload();
+            return;
+        }
         String stateJson = ComfortPolicy.readSmallTextFile("/data/hmgapi/public/state.json");
         if (!stateJson.isEmpty() && !ComfortPolicy.isModDisabledInPublicState(stateJson, "hmgapi-comfort")) {
             if (engine != null) {

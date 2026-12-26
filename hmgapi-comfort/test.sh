@@ -43,7 +43,7 @@ has "apk contains CabinPushBridge" "Ldev/lemoyne/comfort/CabinPushBridge;" "$DEX
 check "apk omits removed ComfortUsbExporter" no "$(echo "$DEX_STRINGS" | grep -q 'Ldev/lemoyne/comfort/ComfortUsbExporter;' && echo yes || echo no)"
 check "manifest omits BOOT_COMPLETED broadcast wake" no "$(grep -q 'BOOT_COMPLETED' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
 has "apk bundles HmgApi client" "Lhmgapi/client/HmgApi;" "$DEX_STRINGS"
-for forbidden in EmulatorBackend EmulatorVehicle EmulatorReceiver StandaloneVehicleBridge; do
+for forbidden in EmulatorBackend EmulatorVehicle EmulatorReceiver; do
     check "production APK excludes $forbidden" no "$(echo "$DEX_STRINGS" | grep -Fq "Ldev/lemoyne/comfort/$forbidden;" && echo yes || echo no)"
 done
 check "production manifest excludes emulator receiver" no "$(grep -Eq 'EmulatorReceiver|dev.lemoyne.comfort.emulator' "$M/app/AndroidManifest.xml" && echo yes || echo no)"
@@ -53,7 +53,12 @@ for ic in icon.png icon_night.png icon_disabled.png icon_disabled_night.png; do
 done
 
 d=$(HMGAPI_NEMESIS_CONFLICTS=/dev/null python3 "$HMGAPI_SDK/bin/nemesis-meta.py" depends hmgapi.hmgapi-comfort 'hmgapi@>=1.0' --mod "$M/mod.json")
-check "NEMESIS conflicts block coldstart.heat and local.hkmc.factory82" "hmgapi@>=1.0,!coldstart.heat,!local.hkmc.factory82" "$d"
+for dep in 'hmgapi@>=1.0' '!coldstart.heat' '!local.hkmc.factory82' '!comfort.gen5w' '!nyx.comfort.gen5w'; do
+    has "Nemesis dependency/conflict $dep" "$dep" "$d"
+done
+has "APK contains standalone transport" "Ldev/lemoyne/comfort/StandaloneTransport;" "$DEX_STRINGS"
+check "standalone omits startup dismissal" no "$(echo "$DEX_STRINGS" | grep -q 'hideConsentScreen' && echo yes || echo no)"
+
 check "hmgapi-comfort attributed solely to lemoyneiv" "lemoyneiv" \
     "$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["authors"]))' "$M/mod.json")"
 

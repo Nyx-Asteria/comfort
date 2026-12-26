@@ -1,0 +1,89 @@
+name: Comfort RC1 test builds
+on:
+  push:
+    branches: ['2.1.0-rc.1']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/2.1.0-rc.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install pinned build dependencies
+        run: |
+          set -eu
+          sudo apt-get update -q
+          sudo apt-get install -yq clang lld zip unzip mksh
+          SDK_VERSION=$(python3 -c 'import json; print(json.load(open("hmgapi-sdk.json"))["version"])')
+          SHA256=$(python3 -c 'import json; print(json.load(open("hmgapi-sdk.json"))["sha256"])')
+          Z="$RUNNER_TEMP/hmgapi-mod-sdk-$SDK_VERSION.zip"
+          S="$RUNNER_TEMP/hmgapi-sdk"
+          curl -fsSL -o "$Z" "https://github.com/Open-HMG/HMG-API/releases/download/v$SDK_VERSION/hmgapi-mod-sdk-$SDK_VERSION.zip"
+          echo "$SHA256  $Z" | sha256sum -c -
+          mkdir -p "$S"
+          unzip -q "$Z" -d "$S"
+          pip install --require-hashes -r "$S/requirements.txt"
+          echo "HMGAPI_SDK=$S" >> "$GITHUB_ENV"
+          printf 'y\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-19" "build-tools;35.0.0"
+      - name: Build and test - no release publication
+        id: build
+        env:
+          AUTHOR_KEY: ${{ vars.NCPU_SIGNER_UUID }}
+          MOD_KEY: ${{ secrets.MOD_KEY }}
+          MOD_KEY_PUB: ${{ secrets.MOD_KEY_PUB }}
+          APP_KEY_P12: ${{ secrets.APP_KEY_P12 }}
+        run: |
+          set -eu
+          test "$(python3 -c 'import json; print(json.load(open("hmgapi-comfort/mod.json"))["version"])')" = 2.1.0-rc.1
+          umask 077
+          k="$RUNNER_TEMP/comfort-rc-keys"
+          mkdir -p "$k"
+          export HMGAPI_KEY="$k/author.key"
+          export HMGAPI_APP_KEY="$k/hmgapi-comfort-app.p12"
+          if [ -n "$AUTHOR_KEY" ] && [ -n "$MOD_KEY" ] && [ -n "$MOD_KEY_PUB" ] && [ -n "$APP_KEY_P12" ]; then
+            printf '%s' "$MOD_KEY" | base64 -d > "$HMGAPI_KEY"
+            printf '%s' "$MOD_KEY_PUB" | base64 -d > "$HMGAPI_KEY.pub"
+            printf '%s' "$APP_KEY_P12" | base64 -d > "$HMGAPI_APP_KEY"
+            export EXPECTED_AUTHOR_UUID="$AUTHOR_KEY"
+            mode=OWNER-SIGNED
+          else
+            mode=DISPOSABLE-KEY-FRESH-INSTALL-ONLY
+          fi
+          unset MOD_KEY MOD_KEY_PUB APP_KEY_P12
+          umask 022
+          sh build.sh
+          (cd dist && sha256sum -c SHA256SUMS)
+          test "$(find dist -maxdepth 1 -name '*.zip' | wc -l)" -eq 4
+          printf '%s\n' "$mode" > dist/SIGNING.txt
+          if [ "$mode" = DISPOSABLE-KEY-FRESH-INSTALL-ONLY ]; then
+            printf '%s\n' 'Do NOT install over an existing Comfort installation. Use only a clean test unit or rebuild using the owner keys.' >> dist/SIGNING.txt
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          printf 'Signing: %s\n' "$mode" >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete temporary signing materials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/comfort-rc-keys"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Comfort-RC1-${{ steps.build.outputs.mode }}-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  regression:
+    if: github.ref == 'refs/heads/2.1.0-rc.1'
+    uses: ./.github/workflows/ci.yml

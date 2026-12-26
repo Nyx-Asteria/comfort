@@ -1,0 +1,27 @@
+[nemesis]
+version=1.1
+favicon=icons/icon.png
+id=nyx.comfort.gen5w
+name=Comfort
+type=application,service
+package-version=@PACKAGE_VERSION@
+short-desc="Automatic seat and steering wheel comfort"
+detailed-desc="Comfort @VERSION@ standalone Gen5W functional test. HMG-API builds are separate."
+os=any
+models=any
+depends="!comfort.gen5w,!coldstart.heat,!local.hkmc.factory82,!hmgapi.hmgapi-comfort"
+preinstall=scripts/preinstall.sh
+postinstall=scripts/postinstall.sh
+preuninstall=scripts/preuninstall.sh
+
+[app.0]
+kind=sh
+path=bin/open.sh
+uid=root
+
+[service.0]
+name=cabin
+kind=sh
+path=bin/service.sh
+uid=system
+mode=restart

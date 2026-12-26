@@ -840,7 +840,7 @@ public final class ComfortPolicy {
         }
     }
 
-    /** Only new/changed positive targets; never send off or switch an active seat mode. */
+    /** Temperature-change watchdog: reconcile exact eligible targets including off and mode changes. */
     public static Plan evaluateWatchdog(ComfortConfig cfg, Map<String,String> readings,
             OccupantSignalProbe.PassengerPresence presence,
             OccupantSignalProbe.SeatCapabilities caps, boolean metric, float previousTemp) {

@@ -6,11 +6,11 @@ A native Kia-style cabin comfort automation mod for **Hyundai, Kia, and Genesis 
 
 Automatically warms seats across three winter temperature tiers and switches the steering wheel heater on at its independent threshold, ventilates front seats across three summer cooling tiers, and gives you a native two-pane Kia-style dashboard right on your car's `1920×720` display.
 
-> This fork is an **HMG-API-only** mod. For standalone distribution, see [upstream Comfort](https://github.com/lemoyneiv/hmgapi-comfort).
+> **2.1.0-rc.1 functional test branch:** adds an experimental standalone Nemesis distribution alongside HMG-API. No hardware validation yet. See [RC1 test plan](RC1_TEST_PLAN.md). Stable 2.0.0 remains HMG-API-only.
 
 ---
 
-## Nyx fork — 2.0.0
+## Nyx fork — 2.1.0-rc.1
 
 Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstream 1.2.0 (stable SDK and vehicle-driven standby). Adds the optional version-1 projection threshold provider for compatible Nyx CarPlay Ultra builds; Comfort retains validation, persistence and automation. No new vehicle validation claimed. Upstream attribution and AGPL-3.0 license retained.
 
@@ -37,7 +37,7 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
 
 - A **Hyundai, Kia, or Genesis** vehicle with a **Gen5W** navigation head unit.
 - **[HMG-API](https://github.com/Open-HMG/HMG-API)** `1.0.0` or newer installed ([Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API)).
-- HMG-API 1.1.0 is the pinned build/test SDK; declared runtime floor remains 1.0.0. No standalone Nemesis installer or runtime.
+- HMG-API 1.1.0 is the pinned build/test SDK; declared runtime floor remains 1.0.0. Standalone Nemesis 1.16+ / 1.17.x is an experimental alternative, not an additional requirement. Do not install both Comfort distributions.
 
 ---
 
@@ -47,17 +47,19 @@ Comfort supports [SPARK (Software Package Administration & Repository Kit)](http
 
 ## Installation
 
-Install HMG-API first. 2.0.0 distribution (published by the Release workflow):
+RC1 Actions artifacts only; check SIGNING.txt before installing. The HMG-API transport requires HMG-API first:
 
 | Release asset | Use |
 |---|---|
-| `hmgapi-comfort-v2.0.0.zip` | Signed HMG-API mod |
-| `hmgapi-comfort-v2.0.0-hmgapi-usb.zip` | Extract to FAT32/exFAT USB for HMG-API Updates |
+| `hmgapi-comfort-v2.1.0-rc.1.zip` | Signed HMG-API mod |
+| `hmgapi-comfort-v2.1.0-rc.1-hmgapi-usb.zip` | Extract to FAT32/exFAT USB for HMG-API Updates |
 
-1. Extract the USB archive so the drive contains `HMGAPI/updates/hmgapi-comfort-v2.0.0.zip`.
+1. Extract the USB archive so the drive contains `HMGAPI/updates/hmgapi-comfort-v2.1.0-rc.1.zip`.
 2. Insert the drive, open HMG-API → Updates, install Comfort and apply changes.
 3. For migration from a different signing identity, back up settings before explicit removal; see [signing handoff](SIGNING_HANDOFF.md).
 4. Do not run competing automatic seat-heating packages concurrently.
+
+For standalone Nemesis, extract `hmgapi-comfort-v2.1.0-rc.1-nemesis-usb.zip` to the root of a clean USB drive, with `NEMESIS.data` and `packages/`. Install via Nemesis Manager while parked, after Android is booted. The raw `-nemesis-package.zip` is the corresponding local package (no Store approval required). The package refuses HMG-API coexistence and never auto-uninstalls a conflicting APK. Do not overwrite another Comfort installation with a disposable-key artifact.
 
 ---
 
@@ -75,7 +77,7 @@ Then open **Comfort** from the head unit's **All Apps** screen (or bind **Comfor
 
 ## Diagnostics
 
-Logging is off by default. In HMG-API's Mods tab, open Comfort settings and enable Diagnostic logging only when troubleshooting. Apply changes if needed. View messages under HMG-API Logs → Mods. For USB export, insert a USB drive, use Logs → Record a problem, reproduce the issue and stop recording; HMG-API writes a report to its own reports folder. Review the report before sharing it, since it can contain other allowed system/mod diagnostics. Turn Comfort logging off afterward. No separate Comfort journal, storage permission, or USB folder. Physical integration remains unverified.
+Logging is off by default. In HMG-API's Mods tab, open Comfort settings and enable Diagnostic logging only when troubleshooting. Apply changes if needed. View messages under HMG-API Logs → Mods. For USB export, insert a USB drive, use Logs → Record a problem, reproduce the issue and stop recording; HMG-API writes a report to its own reports folder. Review the report before sharing it, since it can contain other allowed system/mod diagnostics. Turn Comfort logging off afterward. No separate Comfort journal, storage permission, or USB folder. Physical integration remains unverified. In standalone RC1, no diagnostics toggle has been added to the UI; opt-in is via the explicitly controlled standalone settings file and output is logcat under the existing HMG-API tag. Leave it off except during testing.
 
 ---
 

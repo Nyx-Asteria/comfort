@@ -2,6 +2,8 @@
 # Build, test, and sign installable HMG-API packages into dist/:
 #   dist/hmgapi-comfort-v<ver>.zip                 Signed HMG-API mod archive (for HMG-API catalogue / CLI)
 #   dist/hmgapi-comfort-v<ver>-hmgapi-usb.zip      FAT32 USB stick for HMG-API -> Updates
+#   dist/hmgapi-comfort-v<ver>-nemesis-package.zip  Standalone Nemesis package
+#   dist/hmgapi-comfort-v<ver>-nemesis-usb.zip      Standalone Nemesis USB wrapper
 #   dist/SHA256SUMS
 #
 # Signing keys (kept private outside the repo; reuse the same keys for updates):
@@ -89,7 +91,9 @@ sh "$HMGAPI_SDK/bin/build-mod.sh" "$MOD" "out/build/$MOD" "out/work/$MOD"
 echo "== 2. Run tests & head-unit script check =="
 sh "$MOD/tools/unit/test.sh"
 HMGAPI_MOD_BUILD="$PWD/out/build/$MOD" sh "$MOD/test.sh"
-sh "$HMGAPI_SDK/bin/check-scripts.sh" "$MOD"
+sh "$HMGAPI_SDK/bin/check-scripts.sh" "$MOD" nemesis
+python3 tools/test_package_nemesis.py
+python3 tools/test_package_usb.py
 
 echo "== 3. Sign HMG-API installable packages =="
 PKG_OUT=$(HMGAPI_MOD_BUILD="$PWD/out/build/$MOD" sh "$HMGAPI_SDK/bin/mkmodpkg.sh" "$MOD" "$HMGAPI_KEY")
@@ -104,6 +108,8 @@ if [ -n "${EXPECTED_AUTHOR_UUID:-}" ]; then
     test "$UUID" = "$EXPECTED_AUTHOR_UUID"
 fi
 python3 tools/package_usb.py "$HMGAPI_ZIP" "$HMGAPI_USB" "$MOD" "$VER"
+python3 tools/package_nemesis.py "out/build/$MOD/app/Comfort.apk" "$MOD/icons/icon.png" nemesis \
+    "dist/${MOD}-v${VER}-nemesis-package.zip" "dist/${MOD}-v${VER}-nemesis-usb.zip" "$VER"
 (cd dist && sha256sum *.zip > SHA256SUMS)
 echo "== Built installable HMG-API packages (author key UUID: $UUID) =="
 cat dist/SHA256SUMS

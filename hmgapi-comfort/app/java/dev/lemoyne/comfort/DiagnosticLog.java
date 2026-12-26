@@ -20,6 +20,12 @@ final class DiagnosticLog {
     private static boolean consent() {
         if (localVeto) return false;
         try {
+            if (!StandaloneVehicleBridge.isHmgApiInstalled()) {
+                if (!StandaloneVehicleBridge.standaloneEnabled()) return false;
+                JSONObject settings = new JSONObject(ComfortPolicy.readSmallTextFile(
+                        StandaloneVehicleBridge.STANDALONE_PKG_DIR + "/state/settings.json"));
+                return ComfortConfig.explicitDiagnosticConsent(settings.opt("diagnostics_enabled"));
+            }
             JSONObject root = new JSONObject(ComfortPolicy.readSmallTextFile(STATE));
             JSONObject mods = root.optJSONObject("mods");
             JSONObject mod = mods == null ? null : mods.optJSONObject("hmgapi-comfort");

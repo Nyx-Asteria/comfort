@@ -26,6 +26,7 @@ interface ComfortUiBackend {
         public final boolean metricUnits;
         public final long configSeq;
         public final String watchdogState, watchdogLastCheck, watchdogResult;
+        public final String backendName;
 
         Snapshot(
                 ComfortConfig config,
@@ -72,6 +73,17 @@ interface ComfortUiBackend {
                 OccupantSignalProbe.SeatCapabilities seatCaps, String lastClimateStatus,
                 boolean connected, boolean metricUnits, long configSeq,
                 String watchdogState, String watchdogLastCheck, String watchdogResult) {
+            this(config, readings, passengerPresence, cabinState, seatCaps, lastClimateStatus,
+                    connected, metricUnits, configSeq, watchdogState, watchdogLastCheck, watchdogResult, "HMG-API");
+        }
+
+        Snapshot(ComfortConfig config, Map<String, String> readings,
+                OccupantSignalProbe.PassengerPresence passengerPresence,
+                OccupantSignalProbe.CabinState cabinState,
+                OccupantSignalProbe.SeatCapabilities seatCaps, String lastClimateStatus,
+                boolean connected, boolean metricUnits, long configSeq,
+                String watchdogState, String watchdogLastCheck, String watchdogResult, String backendName) {
+            this.backendName = backendName;
             this.config = config;
             this.watchdogState = watchdogState;
             this.watchdogLastCheck = watchdogLastCheck;

@@ -16,7 +16,7 @@ class UsbPackageTest(unittest.TestCase):
             with zipfile.ZipFile(dst) as z:
                 self.assertEqual(z.namelist(), ["HMGAPI/updates/" + src.name])
                 self.assertEqual(z.read(z.namelist()[0]), src.read_bytes())
-            for mod, version in (("../bad", "2.0.0"), ("hmgapi-comfort", "2.0.0-rc.1"), ("hmgapi-comfort", "2.0.1")):
+            for mod, version in (("../bad", "2.0.0"), ("hmgapi-comfort", "2.0.1"), ("hmgapi-comfort","2.0.0-rc.bad")):
                 with self.assertRaises(ValueError):
                     package_usb(src, dst, mod, version)
             with self.assertRaises(ValueError):

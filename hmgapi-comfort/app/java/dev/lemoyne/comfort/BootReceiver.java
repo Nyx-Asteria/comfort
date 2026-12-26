@@ -26,7 +26,7 @@ public final class BootReceiver extends BroadcastReceiver {
         }
 
         String stateJson = ComfortPolicy.readSmallTextFile(STATE_PATH);
-        if (ComfortPolicy.isModDisabledInPublicState(stateJson, MOD_ID)) {
+        if (StandaloneVehicleBridge.isHmgApiInstalled() && ComfortPolicy.isModDisabledInPublicState(stateJson, MOD_ID)) {
             return;
         }
 

@@ -21,7 +21,7 @@ final class ComfortUiBackendFactory {
         private Snapshot map(ComfortEngine.Snapshot s){
             return new Snapshot(s.config,s.readings,s.passengerPresence,s.cabinState,s.seatCaps,
                     s.lastClimateStatus,s.connected,s.metricUnits,s.configSeq,
-                    s.watchdogState,s.watchdogLastCheck,s.watchdogResult);
+                    s.watchdogState,s.watchdogLastCheck,s.watchdogResult,engine.backendName());
         }
         public Snapshot snapshot(){return map(engine.snapshot());}
         public long getConfigSeq(){return engine.getConfigSeq();}

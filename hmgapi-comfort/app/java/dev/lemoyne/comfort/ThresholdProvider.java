@@ -6,7 +6,6 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
-import hmgapi.client.HmgApi;
 import org.json.JSONObject;
 
 /** Narrow versioned threshold bridge for the head unit's projection process. */
@@ -38,8 +37,8 @@ public final class ThresholdProvider extends ContentProvider {
         long identity = Binder.clearCallingIdentity();
         try {
             synchronized (LOCK) {
-                HmgApi api = HmgApi.connect().timeout(3000);
-                if (ComfortEngine.isModExplicitlyDisabled(api)) throw new IllegalStateException("Comfort disabled");
+                VehicleConnection api = new VehicleConnection(3000);
+                if (api.isModExplicitlyDisabled()) throw new IllegalStateException("Comfort disabled");
                 JSONObject stored = api.settings();
                 if (stored == null) throw new IllegalStateException("Settings unavailable");
                 ComfortEngine engine = ComfortEngine.getInstance(getContext());

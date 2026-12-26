@@ -7,8 +7,8 @@ import zipfile
 def package_usb(source, target, mod, version):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", mod):
         raise ValueError("Invalid mod ID")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise ValueError("Expected full release version")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?", version):
+        raise ValueError("Expected release or prerelease version")
     source, target = pathlib.Path(source), pathlib.Path(target)
     if source.resolve() == target.resolve():
         raise ValueError("Source and destination must differ")
