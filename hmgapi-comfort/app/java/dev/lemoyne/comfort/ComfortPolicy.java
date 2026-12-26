@@ -761,10 +761,11 @@ public final class ComfortPolicy {
 
         public static final class Check {
             public final float previousTemp;
-            public final boolean changed;
-            Check(float previousTemp, boolean changed) {
+            public final boolean changed, evaluate;
+            Check(float previousTemp, boolean changed, boolean override) {
                 this.previousTemp = previousTemp;
                 this.changed = changed;
+                this.evaluate = changed || override;
             }
         }
         private static String signature(ComfortConfig c, boolean metric) {
@@ -821,11 +822,11 @@ public final class ComfortPolicy {
             }
             float old = previous;
             previous = temp;
-            Check check = new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0);
-            if (!check.changed) {
+            Check check = new Check(old, Float.isNaN(old) || Float.compare(old, temp) != 0, cfg.watchdogOverride);
+            if (!check.evaluate) {
                 lastResult = "Temperature unchanged";
             } else {
-                lastResult = "Evaluating changed temperature";
+                lastResult = check.changed ? "Evaluating changed temperature" : "Evaluating manual adjustment override";
                 outstanding = check;
             }
             return check;
@@ -846,7 +847,7 @@ public final class ComfortPolicy {
             OccupantSignalProbe.SeatCapabilities caps, boolean metric, float previousTemp) {
         float temp=metric?readAmbientC(readings):readAmbientF(readings);
         if(!cfg.climateEnabled||!cfg.watchdogEnabled||Float.isNaN(temp)
-                ||(!Float.isNaN(previousTemp)&&Float.compare(previousTemp,temp)==0))
+                ||(!cfg.watchdogOverride&&!Float.isNaN(previousTemp)&&Float.compare(previousTemp,temp)==0))
             return new Plan(Collections.<Action>emptyList(),"No changed temperature");
         List<Action> out=new ArrayList<Action>();
         for(Action target:watchdogTargets(cfg,readings,presence,caps,metric)){

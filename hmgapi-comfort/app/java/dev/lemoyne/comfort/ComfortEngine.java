@@ -1051,7 +1051,8 @@ public final class ComfortEngine {
                 ComfortPolicy.isContinuingClimateSession(readings, interactive, cabin.ignOn,
                         driveTracker.isCompleted()));
         if (check == null) return;
-        if (!check.changed) {
+        if (!check.evaluate) {
+            lastClimateStatus = stamp("Watchdog: Temperature unchanged");
             DiagnosticLog.i(TAG, "[hmgapi-comfort] watchdog skipped (temperature unchanged)");
             return;
         }
@@ -1061,6 +1062,7 @@ public final class ComfortEngine {
         if (eligible.isEmpty()) {
             String result = "No climate adjustment needed";
             temperatureWatchdog.complete(check, result);
+            lastClimateStatus = stamp("Watchdog: " + result);
             DiagnosticLog.i(TAG, "[hmgapi-comfort] watchdog skipped (" + result + ")");
             return;
         }
@@ -1070,16 +1072,19 @@ public final class ComfortEngine {
         }
         long token = driveTracker.generation();
         boolean applied;
+        CommandRoundReport report = new CommandRoundReport();
         try {
-            applied = executeActionsWithRetry(api, eligible, false, -1L, token, true);
+            applied = executeActionsWithRetry(api, eligible, false, -1L, token, true, report);
         } catch (IOException ex) {
             temperatureWatchdog.complete(check, "Command check interrupted");
             throw ex;
         }
         if (!driveTracker.isCurrent(token)) return;
-        String result = applied ? "Command round resolved" : "Command round incomplete";
+        String reason = report.detail();
+        String result = applied ? "Command round resolved" : "Command round incomplete"
+                + (reason.isEmpty() ? "" : ": " + reason);
         temperatureWatchdog.complete(check, result);
-        lastClimateStatus = stamp("Watchdog: " + result + " (" + eligible.size() + " eligible target(s))");
+        lastClimateStatus = stamp("Watchdog: " + result);
         DiagnosticLog.i(TAG, "[hmgapi-comfort] " + lastClimateStatus);
     }
 
@@ -1095,11 +1100,38 @@ public final class ComfortEngine {
 
     private boolean executeActionsWithRetry(VehicleConnection api, List<ComfortPolicy.Action> actions,
             boolean explicitManualCheck, long recoveryToken, long sessionToken) throws IOException {
-        return executeActionsWithRetry(api,actions,explicitManualCheck,recoveryToken,sessionToken,false);
+        return executeActionsWithRetry(api,actions,explicitManualCheck,recoveryToken,sessionToken,false,null);
+    }
+
+    /** Compact, bounded on-screen failure reason for a watchdog round; no raw exception text. */
+    private static final class CommandRoundReport {
+        private final Map<String,String> unresolved = new LinkedHashMap<String,String>();
+        private String general = "";
+        private String key(ComfortPolicy.Action act) { return act.command + ":" + act.target; }
+        void update(ComfortPolicy.Action act, String reason) {
+            if (act == null) general = reason;
+            else {
+                String target = "wheel_heat".equals(act.command) ? "wheel " + act.target :
+                        act.target + " " + ("seat_vent".equals(act.command) ? "vent " : "heat ") + act.level;
+                unresolved.put(key(act), target + ": " + reason);
+            }
+        }
+        void resolved(ComfortPolicy.Action act) { unresolved.remove(key(act)); }
+        String detail() { return unresolved.isEmpty() ? general : unresolved.values().iterator().next(); }
+    }
+
+    private static String refusalSummary(String message) {
+        if (message.contains("cabin unavailable")) return "cabin unavailable";
+        if (message.contains("seat service unavailable")) return "seat service unavailable";
+        if (message.contains("wheel service unavailable")) return "wheel service unavailable";
+        if (message.contains("equipment unavailable")) return "equipment unavailable";
+        if (message.contains("waiting for the owner")) return "owner approval pending";
+        return "command refused";
     }
 
     private boolean executeActionsWithRetry(VehicleConnection api,List<ComfortPolicy.Action> actions,
-            boolean explicitManualCheck,long recoveryToken,long sessionToken,boolean watchdogRound) throws IOException {
+            boolean explicitManualCheck,long recoveryToken,long sessionToken,boolean watchdogRound,
+            CommandRoundReport report) throws IOException {
         boolean singleRound = recoveryToken >= 0L;
         List<ComfortPolicy.Action> pending = new ArrayList<ComfortPolicy.Action>(actions);
         boolean hadPermanentRefusal = false;
@@ -1114,6 +1146,7 @@ public final class ComfortEngine {
             try {
                 preflight = readMergedTelemetry(api);
             } catch (IOException e) {
+                if (report != null) report.update(null, "vehicle read unavailable");
                 DiagnosticLog.w(TAG, "[hmgapi-comfort] command preflight read failed: " + e.getClass().getSimpleName());
                 attempt++;
                 sleepQuietly(2000);
@@ -1123,6 +1156,7 @@ public final class ComfortEngine {
                     || (singleRound && !initialRecovery.current(recoveryToken))
                     || !ComfortPolicy.isContinuingClimateSession(
                     lastReadings, isScreenInteractive(preflight), preflight.ignOn, driveTracker.isCompleted())) {
+                if (report != null) report.update(null, "session or settings changed");
                 DiagnosticLog.i(TAG, "[hmgapi-comfort] command round cancelled (session or config changed)");
                 return false;
             }
@@ -1138,21 +1172,28 @@ public final class ComfortEngine {
                 ComfortPolicy.CommandDisposition disposition = watchdogRound
                         ? ComfortPolicy.watchdogDisposition(act,lastReadings,config,preflight.passenger,seatCaps,isMetricUnits())
                         : ComfortPolicy.commandDisposition(act,lastReadings,config,preflight.passenger,seatCaps);
-                if (disposition == ComfortPolicy.CommandDisposition.SATISFIED) continue;
+                if (disposition == ComfortPolicy.CommandDisposition.SATISFIED) {
+                    if (report != null) report.resolved(act);
+                    continue;
+                }
                 if (disposition == ComfortPolicy.CommandDisposition.PRESERVE) {
+                    if (report != null) report.resolved(act);
                     DiagnosticLog.i(TAG, "[hmgapi-comfort] preserving current state: " + act);
                     continue;
                 }
                 if (disposition == ComfortPolicy.CommandDisposition.DEFER) {
+                    if (report != null) report.update(act, "state unavailable");
                     candidates.add(act);
                     continue;
                 }
                 ComfortPolicy.Action actual = act;
                 try {
                     api.command(act.command, act.args());
+                    if (report != null) report.update(act, "not confirmed");
                     candidates.add(actual);
                 } catch (VehicleConnection.Refusal e) {
                     String msg = e.getMessage() == null ? "" : e.getMessage();
+                    if (report != null) report.update(act, refusalSummary(msg));
                     if (msg.contains("two levels") && "medium".equals(act.level)) {
                         actual = new ComfortPolicy.Action(
                                 act.command, act.target, ComfortPolicy.fallbackTwoStep(act.level));
@@ -1160,9 +1201,11 @@ public final class ComfortEngine {
                             if (!running || !driveTracker.isCurrent(sessionToken)
                                     || !config.sameOperationalSettings(plannedConfig)) return false;
                             api.command(actual.command, actual.args());
+                            if (report != null) report.update(actual, "not confirmed");
                             candidates.add(actual);
                         } catch (VehicleConnection.Refusal e2) {
                             String msg2 = e2.getMessage() == null ? "" : e2.getMessage();
+                            if (report != null) report.update(actual, refusalSummary(msg2));
                             if (ComfortPolicy.isPermanentCommandRefusal(msg2)) {
                                 hadPermanentRefusal = true;
                             } else {
@@ -1171,6 +1214,7 @@ public final class ComfortEngine {
                             DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback (" + actual + "): " + "Vehicle command refusal");
                         } catch (IOException e2) {
                             candidates.add(actual);
+                            if (report != null) report.update(actual, "command I/O error");
                             DiagnosticLog.w(TAG, "[hmgapi-comfort] two-step fallback I/O (" + actual + "): " + e2.getClass().getSimpleName());
                         }
                     } else if (msg.contains("waiting for the owner")) {
@@ -1186,6 +1230,7 @@ public final class ComfortEngine {
                     }
                 } catch (IOException e) {
                     candidates.add(actual);
+                    if (report != null) report.update(act, "command I/O error");
                     DiagnosticLog.w(TAG, "[hmgapi-comfort] command I/O error (" + act + ", attempt "
                             + (attempt + 1) + "): " + e.getClass().getSimpleName());
                 }
@@ -1219,12 +1264,15 @@ public final class ComfortEngine {
                     if (disposition == ComfortPolicy.CommandDisposition.SEND
                             || disposition == ComfortPolicy.CommandDisposition.DEFER) {
                         retry.add(act);
-                    } else if (disposition == ComfortPolicy.CommandDisposition.PRESERVE) {
-                        DiagnosticLog.i(TAG, "[hmgapi-comfort] verification preserving current state: " + act);
+                    } else {
+                        if (report != null) report.resolved(act);
+                        if (disposition == ComfortPolicy.CommandDisposition.PRESERVE)
+                            DiagnosticLog.i(TAG, "[hmgapi-comfort] verification preserving current state: " + act);
                     }
                 }
                 pending = retry;
             } catch (IOException e) {
+                if (report != null) report.update(null, "confirmation read unavailable");
                 DiagnosticLog.w(TAG, "[hmgapi-comfort] verification read failed: " + e.getClass().getSimpleName());
                 pending = candidates;
             }

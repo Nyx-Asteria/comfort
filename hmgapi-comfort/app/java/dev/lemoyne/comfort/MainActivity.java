@@ -25,6 +25,9 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     private static final String[] POLICIES = {ComfortConfig.POLICY_OFF,
             ComfortConfig.POLICY_LOWER, ComfortConfig.POLICY_MATCH};
     private static final String[] POLICY_LABELS = {"Off", "−1 step", "Match"};
+    // Reserve the OEM split-screen handle's touch area on settings rows only.
+    // The overview's seat and wheel indicator geometry stays exactly as before.
+    private static final int CONTROL_END_INSET = 24;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Runnable> bindings = new ArrayList<Runnable>();
     private ComfortUiBackend engine;
@@ -107,9 +110,11 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
         return r;
     }
     private TextView button(String label, View.OnClickListener listener) {
-        TextView v = k.label(label, 15, k.text);
+        TextView v = k.label(label, 14, k.text);
         v.setGravity(Gravity.CENTER);
-        v.setPadding(d(9),0,d(9),0);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        v.setPadding(d(5),0,d(5),0);
         v.setBackground(k.press(k.panel,true));
         v.setFocusable(true);
         v.setOnClickListener(listener);
@@ -197,8 +202,9 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     private LinearLayout setting(LinearLayout parent,String title,String sub) {
         LinearLayout r=row();
         r.setMinimumHeight(d(40));
-        r.setPadding(0,d(5),0,d(5));
+        r.setPadding(0,d(5),d(CONTROL_END_INSET),d(5));
         LinearLayout labels=column();
+        labels.setPadding(0,0,d(12),0);
         labels.addView(k.label(title,14,k.text));
         if(sub!=null) labels.addView(k.label(sub,11,k.secondary));
         r.addView(labels,new LinearLayout.LayoutParams(0,-2,1f));
@@ -223,6 +229,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
         LinearLayout r=setting(parent,title,sub);
         final TextView minus=button("−",new View.OnClickListener(){public void onClick(View v){if(model.enabled()&&model.canStep(-1))model.step(-1);}});
         final TextView value=k.label("",16,k.text);value.setGravity(Gravity.CENTER);
+        value.setSingleLine(true);
         final TextView plus=button("+",new View.OnClickListener(){public void onClick(View v){if(model.enabled()&&model.canStep(1))model.step(1);}});
         minus.setContentDescription("Decrease "+title);plus.setContentDescription("Increase "+title);
         r.addView(minus,new LinearLayout.LayoutParams(d(37),d(36)));
@@ -281,7 +288,8 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             choices[i]=button(POLICY_LABELS[i],new View.OnClickListener(){public void onClick(View v){
                 save(which==0?current.withPassengerPolicy(selected):which==1?current.withRearLeftPolicy(selected):current.withRearRightPolicy(selected));
             }});
-            r.addView(choices[i],new LinearLayout.LayoutParams(d(64),d(36)));
+            choices[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,d(13));
+            r.addView(choices[i],new LinearLayout.LayoutParams(d(84),d(36)));
         }
         bind(new Runnable(){public void run(){
             String policy=which==0?current.passengerPolicy:which==1?current.rearLeftPolicy:current.rearRightPolicy;
@@ -291,8 +299,9 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
     }
     private void themeSelector(LinearLayout parent) {
         LinearLayout r=setting(parent,"Application theme","Appearance only");
-        final String[] ids={AppTheme.KIA,AppTheme.HYUNDAI_LIGHT,AppTheme.HYUNDAI_DARK};
-        final String[] labels={"Kia","Hyundai Light","Hyundai Dark"};
+        final String[] ids={AppTheme.KIA,AppTheme.HYUNDAI_LIGHT,AppTheme.HYUNDAI_DARK,AppTheme.GENESIS};
+        final String[] labels={"Kia","Hyundai Light","Hyundai Dark","Genesis"};
+        final int[] widths={58,116,116,86};
         final TextView[] choices=new TextView[ids.length];
         for(int i=0;i<ids.length;i++){
             final String id=ids[i];
@@ -300,7 +309,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
                 if(!id.equals(current.appTheme))save(current.withAppTheme(id));
             }});
             choices[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,d(12));
-            r.addView(choices[i],new LinearLayout.LayoutParams(d(i==0?55:103),d(36)));
+            r.addView(choices[i],new LinearLayout.LayoutParams(d(widths[i]),d(36)));
         }
         bind(new Runnable(){public void run(){
             for(int i=0;i<ids.length;i++){
@@ -370,12 +379,16 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             toggle(parent,"Automatic climate comfort","Apply initial seat and wheel settings",new Toggle(){public boolean value(){return current.climateEnabled;}public void change(boolean v){save(current.withClimateEnabled(v));}});
             toggle(parent,"Show activation notification",null,new Toggle(){public boolean value(){return current.toastOnApply;}public void change(boolean v){save(current.withToastOnApply(v));}});
             LinearLayout footer=row();
+            footer.setPadding(0,0,d(CONTROL_END_INSET),0);
+            footer.setMinimumHeight(d(40));
             final TextView status=k.label("",12,k.secondary);
-            status.setPadding(0,0,d(6),0);
+            status.setPadding(0,0,d(12),0);
+            status.setMaxLines(2);
+            status.setEllipsize(android.text.TextUtils.TruncateAt.END);
             footer.addView(status,new LinearLayout.LayoutParams(0,-2,1f));
             bind(new Runnable(){public void run(){status.setText(snapshot.lastClimateStatus);}});
-            footer.addView(button("Run Climate Check",new View.OnClickListener(){public void onClick(View v){engine.triggerClimateNow();}}),new LinearLayout.LayoutParams(d(148),d(32)));
-            parent.addView(footer,new LinearLayout.LayoutParams(-1,d(40)));
+            footer.addView(button("Run Climate Check",new View.OnClickListener(){public void onClick(View v){engine.triggerClimateNow();}}),new LinearLayout.LayoutParams(d(178),d(36)));
+            parent.addView(footer,new LinearLayout.LayoutParams(-1,-2));
             break;
         case 1:
             thresholdRow(parent,"High","At or below",0);
@@ -406,6 +419,7 @@ public final class MainActivity extends Activity implements ComfortUiBackend.Lis
             themeSelector(parent);
             toggle(parent,"Temperature watchdog","Adjust levels and switch off as temperature changes",new Toggle(){public boolean value(){return current.watchdogEnabled;}public void change(boolean v){save(current.withWatchdog(v,current.watchdogMinutes));}});
             stepper(parent,"Check interval","1–10 minutes",new NumberModel(){public String value(){return current.watchdogMinutes+" min";}public void step(int delta){save(current.withWatchdog(current.watchdogEnabled,current.watchdogMinutes+delta));}public boolean enabled(){return current.watchdogEnabled;}public boolean canStep(int delta){return current.watchdogMinutes+delta>=1&&current.watchdogMinutes+delta<=10;}});
+            toggle(parent,"Override manual changes","Restore configured levels at each watchdog check, even if temperature is unchanged",new Toggle(){public boolean value(){return current.watchdogOverride;}public void change(boolean v){save(current.withWatchdogOverride(v));}});
             break;
         default: break;
         }

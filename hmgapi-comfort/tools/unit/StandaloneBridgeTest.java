@@ -47,6 +47,12 @@ public final class StandaloneBridgeTest {
             int n=f.writes;
             send(b,ComfortPolicy.evaluateWatchdog(config,read,cabin(f,23).passenger,cabin(f,23).seatCaps,false,23f));
             check(f.writes==n,"unchanged temperature does not command");
+            f.drv=5; // owner manually changes heating to high ventilation
+            Map<String,String> changedByDriver=b.readVehicleMap(cabin(f,23));
+            send(b,ComfortPolicy.evaluateWatchdog(config,changedByDriver,cabin(f,23).passenger,cabin(f,23).seatCaps,false,23f));
+            check(f.drv==5&&f.writes==n,"default respects manual mode change at same temperature");
+            send(b,ComfortPolicy.evaluateWatchdog(config.withWatchdogOverride(true),changedByDriver,cabin(f,23).passenger,cabin(f,23).seatCaps,false,23f));
+            check(f.drv==8&&f.writes==n+1,"opt-in restores exact heating target at same temperature");
             Map<String,String> warm=b.readVehicleMap(cabin(f,60));
             send(b,ComfortPolicy.evaluateWatchdog(config,warm,cabin(f,60).passenger,cabin(f,60).seatCaps,false,23f));
             check(f.drv==2&&f.wheel==0,"neutral off");

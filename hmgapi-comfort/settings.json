@@ -159,7 +159,14 @@
       "type": "number",
       "default": 5,
       "title": "Temperature watchdog interval (minutes)",
-      "description": "Whole minutes, 1–10. Default 5."
+      "description": "Whole minutes, 1\u201310. Default 5."
+    },
+    {
+      "key": "watchdog_override",
+      "type": "toggle",
+      "default": false,
+      "title": "Override manual changes",
+      "description": "When watchdog is enabled, restore configured seat and wheel targets at each scheduled check even if outside temperature has not changed. Off by default."
     },
     {
       "key": "diagnostics_enabled",
@@ -173,7 +180,7 @@
       "type": "choice",
       "default": "kia",
       "title": "Application theme",
-      "description": "Appearance only; Hyundai Light and Dark are fixed modes, Kia follows the head-unit day/night mode.",
+      "description": "Appearance only; Hyundai Light, Hyundai Dark and Genesis are fixed modes, Kia follows head-unit day/night mode.",
       "options": [
         {
           "value": "kia",
@@ -186,6 +193,10 @@
         {
           "value": "hyundai_dark",
           "title": "Hyundai Dark"
+        },
+        {
+          "value": "genesis",
+          "title": "Genesis"
         }
       ]
     }

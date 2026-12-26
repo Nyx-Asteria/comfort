@@ -1,7 +1,7 @@
-name: Comfort RC2 test builds
+name: Comfort RC3 test builds
 on:
   push:
-    branches: ['2.1.0-rc.2']
+    branches: ['2.1.0-rc.3']
   workflow_dispatch:
 
 permissions:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/2.1.0-rc.2'
+    if: github.ref == 'refs/heads/2.1.0-rc.3'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -48,7 +48,7 @@ jobs:
           APP_KEY_P12: ${{ secrets.APP_KEY_P12 }}
         run: |
           set -eu
-          test "$(python3 -c 'import json; print(json.load(open("hmgapi-comfort/mod.json"))["version"])')" = 2.1.0-rc.2
+          test "$(python3 -c 'import json; print(json.load(open("hmgapi-comfort/mod.json"))["version"])')" = 2.1.0-rc.3
           umask 077
           k="$RUNNER_TEMP/comfort-rc-keys"
           mkdir -p "$k"
@@ -80,11 +80,11 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/comfort-rc-keys"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Comfort-RC2-${{ steps.build.outputs.mode }}-${{ github.sha }}
+          name: Comfort-RC3-${{ steps.build.outputs.mode }}-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
           retention-days: 14
 
   regression:
-    if: github.ref == 'refs/heads/2.1.0-rc.2'
+    if: github.ref == 'refs/heads/2.1.0-rc.3'
     uses: ./.github/workflows/ci.yml

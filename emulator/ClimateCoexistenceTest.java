@@ -47,6 +47,15 @@ public final class ClimateCoexistenceTest {
         apply(v,cfg,ComfortPolicy.evaluateWatchdog(cfg,v.readings(),v.presence(),v.caps(),false,changed.previousTemp),true);
         watchdog.complete(changed,"Applied");
         check(seat(v,"driver","7")&&seat(v,"passenger","7"),"watchdog supersedes manual levels on temperature change");
+        // Same ambient temperature, manually pick ventilation; test explicit override.
+        v.set(EmulatorVehicleTest.patch("driver","vent3"));
+        ComfortPolicy.TemperatureWatchdog overrideTimer=new ComfortPolicy.TemperatureWatchdog();
+        ComfortConfig override=cfg.withWatchdogOverride(true);
+        overrideTimer.seed(121000L,override,false,v.readings());
+        ComfortPolicy.TemperatureWatchdog.Check correction=overrideTimer.check(181000L,override,false,v.readings(),true);
+        check(correction!=null&&!correction.changed&&correction.evaluate,"opt-in schedules correction with unchanged temperature");
+        apply(v,override,ComfortPolicy.evaluateWatchdog(override,v.readings(),v.presence(),v.caps(),false,correction.previousTemp),true);
+        check(seat(v,"driver","7"),"same-temperature override restores heat after manual ventilation");
         v.set(EmulatorVehicleTest.patch("temp_f","60"));
         changed=watchdog.check(181000L,cfg,false,v.readings(),true);
         check(changed!=null&&changed.changed,"neutral transition due");

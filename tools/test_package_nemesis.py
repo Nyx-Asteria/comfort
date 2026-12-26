@@ -16,12 +16,12 @@ class NemesisTest(unittest.TestCase):
             apk,icon,pkg,usb=(d/x for x in ("apk","icon","pkg.zip","usb.zip"))
             apk.write_bytes(b"apk")
             icon.write_bytes(b"icon")
-            build(apk,icon,template,pkg,usb,"2.1.0-rc.2")
+            build(apk,icon,template,pkg,usb,"2.1.0-rc.3")
             with zipfile.ZipFile(pkg) as z:
                 c=configparser.ConfigParser()
                 c.read_string(z.read("NEMESIS.data").decode())
                 self.assertEqual(c["nemesis"]["id"],PKG)
-                self.assertEqual(c["nemesis"]["package-version"],"2.0.99.2")
+                self.assertEqual(c["nemesis"]["package-version"],"2.0.99.3")
                 self.assertEqual(c["app.0"]["kind"],"apk")
                 self.assertEqual(c["app.0"]["path"],"app/Comfort.apk")
                 self.assertEqual(c["app.0"]["package"],"dev.lemoyne.comfort")
@@ -61,6 +61,31 @@ class NemesisTest(unittest.TestCase):
             self.assertIn("remove it explicitly",existing.stdout)
             self.assertNotEqual(run(PM_OUTPUT="Error: package manager unavailable").returncode,0)
             self.assertNotEqual(run(PM_STATUS="1").returncode,0)
+
+    def test_update_settings_handoff(self):
+        template=pathlib.Path(__file__).resolve().parents[1]/"nemesis"
+        with tempfile.TemporaryDirectory() as d:
+            d=pathlib.Path(d)
+            root=d/"root"
+            old=d/"old"; new=d/"new"
+            old.mkdir(); new.mkdir()
+            (old/"standalone").mkdir()
+            (old/"standalone/enabled").touch()
+            (old/"state").mkdir()
+            settings=b'{"watchdog_enabled":true,"watchdog_minutes":1,"app_theme":"hyundai_dark"}'
+            (old/"state/settings.json").write_bytes(settings)
+            (root/"data/nemesis").mkdir(parents=True)
+            stage=root/"data/local/tmp/nemesis/stage"/PKG
+            stage.mkdir(parents=True)
+            (stage/"NEMESIS.data").write_text("[nemesis]\nid="+PKG+"\n")
+            env=dict(os.environ,ROOT=str(root))
+            subprocess.run(["sh",str(template/"scripts/preuninstall.sh")],cwd=old,env=env,check=True)
+            self.assertFalse((old/"standalone/enabled").exists())
+            self.assertEqual((root/"data/nemesis/nyx-comfort-settings.bak").read_bytes(),settings)
+            subprocess.run(["sh",str(template/"scripts/postinstall.sh")],cwd=new,env=env,check=True)
+            self.assertEqual((new/"state/settings.json").read_bytes(),settings)
+            self.assertTrue((new/"standalone/enabled").exists())
+            self.assertFalse((root/"data/nemesis/nyx-comfort-settings.bak").exists())
 
     def test_readiness_service_waits_and_starts(self):
         template=pathlib.Path(__file__).resolve().parents[1]/"nemesis"

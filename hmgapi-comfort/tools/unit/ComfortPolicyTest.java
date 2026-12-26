@@ -70,6 +70,16 @@ public final class ComfortPolicyTest {
         check("diagnostics can be disabled", false, diag.withDiagnostics(false).diagnosticsEnabled);
         check("diagnostics edit preserves climate", def.climateEnabled, diag.climateEnabled);
 
+        check("Genesis stays dark", true, AppTheme.resolve(AppTheme.GENESIS,false).night);
+        check("Genesis palette persists", AppTheme.GENESIS, def.withAppTheme(AppTheme.GENESIS).withAdjustedThreshold(1,1).appTheme);
+        check("override defaults off", false, def.watchdogOverride);
+        ComfortConfig overrideCfg=def.withWatchdog(true,1).withWatchdogOverride(true).withAppTheme(AppTheme.GENESIS);
+        check("override survives threshold F", true, overrideCfg.withAdjustedThreshold(1,1,false).watchdogOverride);
+        check("override survives threshold C", true, overrideCfg.withAdjustedThreshold(1,1,true).watchdogOverride);
+        check("override survives settings copies", true, overrideCfg.withWheelEnabled(false).withPassengerPolicy(ComfortConfig.POLICY_MATCH).withDefaultThresholds().withDiagnostics(true).withWatchdog(true,3).watchdogOverride);
+        check("override changes operational settings", false, overrideCfg.sameOperationalSettings(overrideCfg.withWatchdogOverride(false)));
+        check("Genesis remains appearance only", true, overrideCfg.sameOperationalSettings(overrideCfg.withAppTheme(AppTheme.KIA)));
+
         // 1. Sentinel filtering
         check("rejects -40.0 F DATC sentinel", true, Float.isNaN(ComfortPolicy.parseAmbientF("-40.0")));
         check("rejects - dash", true, Float.isNaN(ComfortPolicy.parseAmbientF("-")));
@@ -1034,6 +1044,24 @@ public final class ComfortPolicyTest {
         check("watchdog exact off verification",ComfortPolicy.CommandDisposition.SATISFIED,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","off"),state("outside_temp_f","60","seat_state.driver","2"),wc,soloEmpty,null,false));
         check("watchdog refuses stale off target",ComfortPolicy.CommandDisposition.PRESERVE,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","off"),state("outside_temp_f","20","seat_state.driver","2"),wc,soloEmpty,null,false));
         check("watchdog unknown state defers",ComfortPolicy.CommandDisposition.DEFER,ComfortPolicy.watchdogDisposition(new ComfortPolicy.Action("seat_heat","driver","low"),state("outside_temp_f","49","seat_state.driver","15"),wc,soloEmpty,null,false));
+        Map<String,String> manuallyVented=state("outside_temp_f","38","seat_state.driver","5","wheel_heat","1","seat_state.passenger","2");
+        ComfortConfig regular=def.withWatchdog(true,1);
+        ComfortConfig enforce=regular.withWatchdogOverride(true);
+        ComfortPolicy.TemperatureWatchdog enforcement=new ComfortPolicy.TemperatureWatchdog();
+        enforcement.seed(1000L,enforce,false,manuallyVented);
+        check("override not due early", null, enforcement.check(60999L,enforce,false,manuallyVented,true));
+        ComfortPolicy.TemperatureWatchdog.Check forced=enforcement.check(61000L,enforce,false,manuallyVented,true);
+        check("override evaluates at unchanged 38F", true, forced!=null&&!forced.changed&&forced.evaluate);
+        check("override restores medium heat from manual vent", "seat_heat driver medium", actions(ComfortPolicy.evaluateWatchdog(enforce,manuallyVented,soloEmpty,null,false,38f).actions));
+        check("normal mode leaves manual vent alone", "", actions(ComfortPolicy.evaluateWatchdog(regular,manuallyVented,soloEmpty,null,false,38f).actions));
+        check("override still requires watchdog enabled", "", actions(ComfortPolicy.evaluateWatchdog(enforce.withWatchdog(false,1),manuallyVented,soloEmpty,null,false,38f).actions));
+        check("override still requires master climate enabled", "", actions(ComfortPolicy.evaluateWatchdog(enforce.withClimateEnabled(false),manuallyVented,soloEmpty,null,false,38f).actions));
+        check("override requires valid ambient", "", actions(ComfortPolicy.evaluateWatchdog(enforce,state("outside_temp_f","-40","seat_state.driver","5"),soloEmpty,null,false,38f).actions));
+        check("override still respects inactive session", null, enforcement.check(121000L,enforce,false,manuallyVented,false));
+        check("matched targets never resend", "", actions(ComfortPolicy.evaluateWatchdog(enforce,state("outside_temp_f","38","seat_state.driver","7","wheel_heat","1"),soloEmpty,null,false,38f).actions));
+        check("override respects disabled passenger and wheel", "seat_heat driver medium", actions(ComfortPolicy.evaluateWatchdog(enforce.withWheelEnabled(false),state("outside_temp_f","38","seat_state.driver","5","seat_state.passenger","8","wheel_heat","0"),soloEmpty,null,false,38f).actions));
+        ComfortPolicy.TemperatureWatchdog.Check backToNormal=enforcement.check(121000L,regular,false,manuallyVented,true);
+        check("turning override off does not trigger unchanged reading", true, backToNormal!=null&&!backToNormal.evaluate);
         // Initial command recovery is independent of the optional temperature watchdog.
         ComfortPolicy.InitialRecovery recovery = new ComfortPolicy.InitialRecovery();
         long recoveryGeneration = recovery.begin(1000L, def, false);

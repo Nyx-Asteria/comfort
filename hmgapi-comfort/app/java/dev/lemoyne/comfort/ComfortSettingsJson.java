@@ -25,6 +25,7 @@ final class ComfortSettingsJson {
         boolean toastOnApply = j.optBoolean("toast_on_apply", d.toastOnApply);
         boolean watchdogEnabled = j.optBoolean("watchdog_enabled", d.watchdogEnabled);
         int watchdogMinutes = j.optInt("watchdog_minutes", d.watchdogMinutes);
+        boolean watchdogOverride = Boolean.TRUE.equals(j.opt("watchdog_override"));
         if (j.has("heat_high_c")) {
             return new ComfortConfig(
 
@@ -41,7 +42,7 @@ final class ComfortSettingsJson {
                     j.optInt("vent_low_c", ComfortConfig.fToC(ventLowF)),
                     j.optInt("vent_med_c", ComfortConfig.fToC(ventMedF)),
                     j.optInt("vent_high_c", ComfortConfig.fToC(ventHighF)))
-                    .withWatchdog(watchdogEnabled, watchdogMinutes).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled"))).withAppTheme(j.optString("app_theme", AppTheme.KIA));
+                    .withWatchdog(watchdogEnabled, watchdogMinutes).withWatchdogOverride(watchdogOverride).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled"))).withAppTheme(j.optString("app_theme", AppTheme.KIA));
         }
         return new ComfortConfig(
 
@@ -50,7 +51,7 @@ final class ComfortSettingsJson {
                 passengerPolicy, passengerAutoDetect,
                 rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF,
-                toastOnApply).withWatchdog(watchdogEnabled, watchdogMinutes).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled"))).withAppTheme(j.optString("app_theme", AppTheme.KIA));
+                toastOnApply).withWatchdog(watchdogEnabled, watchdogMinutes).withWatchdogOverride(watchdogOverride).withDiagnostics(ComfortConfig.explicitDiagnosticConsent(j.opt("diagnostics_enabled"))).withAppTheme(j.optString("app_theme", AppTheme.KIA));
     }
 
     public static JSONObject toJson(ComfortConfig c) throws JSONException {
@@ -72,6 +73,7 @@ final class ComfortSettingsJson {
         j.put("toast_on_apply", c.toastOnApply);
         j.put("watchdog_enabled", c.watchdogEnabled);
         j.put("watchdog_minutes", c.watchdogMinutes);
+        j.put("watchdog_override", c.watchdogOverride);
         j.put("diagnostics_enabled", c.diagnosticsEnabled);
         j.put("app_theme", c.appTheme);
         j.put("heat_high_c", c.heatHighC);

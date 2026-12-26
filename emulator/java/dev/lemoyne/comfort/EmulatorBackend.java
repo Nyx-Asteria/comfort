@@ -112,7 +112,7 @@ final class EmulatorBackend implements ComfortUiBackend {
                 runPlan(ComfortPolicy.evaluatePassengerBoarding(config,car.readings(),car.presence(),car.caps(),car.metric()),false);
             }else{
                 ComfortPolicy.TemperatureWatchdog.Check check=watchdog.check(now(),config,car.metric(),car.readings(),true);
-                if(check!=null&&check.changed){
+                if(check!=null&&check.evaluate){
                     ComfortPolicy.Plan plan=ComfortPolicy.evaluateWatchdog(config,car.readings(),car.presence(),car.caps(),car.metric(),check.previousTemp);
                     int applied=runPlan(plan,false,true);
                     watchdog.complete(check,plan.actions.isEmpty()?"No climate adjustment needed":

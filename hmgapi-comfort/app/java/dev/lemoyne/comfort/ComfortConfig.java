@@ -32,6 +32,7 @@ public final class ComfortConfig {
     public final int ventMedC;
     public final int ventHighC;
     public final boolean watchdogEnabled;
+    public final boolean watchdogOverride;
     public final int watchdogMinutes;
     public final boolean diagnosticsEnabled;
     public final String appTheme;
@@ -114,7 +115,7 @@ public final class ComfortConfig {
         this(climateEnabled, heatHighF, heatMedF, heatLowF,
                 wheelEnabled, wheelF, passengerPolicy, passengerAutoDetect, rearLeftPolicy,
                 rearRightPolicy, ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply,
-                heatHighC, heatMedC, heatLowC, wheelC, ventLowC, ventMedC, ventHighC, false, 5, false, AppTheme.KIA);
+                heatHighC, heatMedC, heatLowC, wheelC, ventLowC, ventMedC, ventHighC, false, 5, false, false, AppTheme.KIA);
     }
 
     private ComfortConfig(boolean climateEnabled,
@@ -122,10 +123,11 @@ public final class ComfortConfig {
             String passengerPolicy, boolean passengerAutoDetect, String rearLeftPolicy,
             String rearRightPolicy, boolean ventEnabled, int ventLowF, int ventMedF, int ventHighF,
             boolean toastOnApply, int heatHighC, int heatMedC, int heatLowC, int wheelC,
-            int ventLowC, int ventMedC, int ventHighC, boolean watchdogEnabled, int watchdogMinutes, boolean diagnosticsEnabled, String appTheme) {
+            int ventLowC, int ventMedC, int ventHighC, boolean watchdogEnabled, int watchdogMinutes, boolean watchdogOverride, boolean diagnosticsEnabled, String appTheme) {
         this.appTheme = AppTheme.normalize(appTheme);
         this.diagnosticsEnabled = diagnosticsEnabled;
         this.watchdogEnabled = watchdogEnabled;
+        this.watchdogOverride = watchdogOverride;
         this.watchdogMinutes = clamp(watchdogMinutes, 1, 10);
         this.climateEnabled = climateEnabled;
         int hh = clamp(heatHighF, -30, 80);
@@ -187,7 +189,15 @@ public final class ComfortConfig {
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply,
                 heatHighC, heatMedC, heatLowC, wheelC, ventLowC, ventMedC, ventHighC,
-                enabled, minutes, diagnosticsEnabled, appTheme);
+                enabled, minutes, watchdogOverride, diagnosticsEnabled, appTheme);
+    }
+
+    public ComfortConfig withWatchdogOverride(boolean enabled) {
+        return new ComfortConfig(climateEnabled, heatHighF, heatMedF, heatLowF, wheelEnabled, wheelF,
+                passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy,
+                ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply,
+                heatHighC, heatMedC, heatLowC, wheelC, ventLowC, ventMedC, ventHighC,
+                watchdogEnabled, watchdogMinutes, enabled, diagnosticsEnabled, appTheme);
     }
 
     public static boolean explicitDiagnosticConsent(Object value) {
@@ -200,7 +210,7 @@ public final class ComfortConfig {
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply,
                 heatHighC, heatMedC, heatLowC, wheelC, ventLowC, ventMedC, ventHighC,
-                watchdogEnabled, watchdogMinutes, enabled, appTheme);
+                watchdogEnabled, watchdogMinutes, watchdogOverride, enabled, appTheme);
     }
 
     public ComfortConfig withAppTheme(String theme) {
@@ -208,7 +218,7 @@ public final class ComfortConfig {
                 passengerPolicy, passengerAutoDetect, rearLeftPolicy, rearRightPolicy,
                 ventEnabled, ventLowF, ventMedF, ventHighF, toastOnApply,
                 heatHighC, heatMedC, heatLowC, wheelC, ventLowC, ventMedC, ventHighC,
-                watchdogEnabled, watchdogMinutes, diagnosticsEnabled, theme);
+                watchdogEnabled, watchdogMinutes, watchdogOverride, diagnosticsEnabled, theme);
     }
 
     /** A cosmetic selection alone must not cancel an in-flight climate plan or recovery. */
@@ -222,6 +232,7 @@ public final class ComfortConfig {
                 && heatHighC == o.heatHighC && heatMedC == o.heatMedC && heatLowC == o.heatLowC && wheelC == o.wheelC
                 && ventLowC == o.ventLowC && ventMedC == o.ventMedC && ventHighC == o.ventHighC
                 && watchdogEnabled == o.watchdogEnabled && watchdogMinutes == o.watchdogMinutes
+                && watchdogOverride == o.watchdogOverride
                 && diagnosticsEnabled == o.diagnosticsEnabled;
     }
 
@@ -275,7 +286,7 @@ public final class ComfortConfig {
                 ventEnabled, d.ventLowF, d.ventMedF, d.ventHighF,
                 toastOnApply,
                 d.heatHighC, d.heatMedC, d.heatLowC,
-                d.wheelC, d.ventLowC, d.ventMedC, d.ventHighC, watchdogEnabled, watchdogMinutes, diagnosticsEnabled, appTheme);
+                d.wheelC, d.ventLowC, d.ventMedC, d.ventHighC, watchdogEnabled, watchdogMinutes, watchdogOverride, diagnosticsEnabled, appTheme);
     }
 
     private ComfortConfig copyWith(
@@ -295,7 +306,7 @@ public final class ComfortConfig {
                 nextVentEnabled, ventLowF, ventMedF, ventHighF,
                 nextToastOnApply,
                 heatHighC, heatMedC, heatLowC,
-                wheelC, ventLowC, ventMedC, ventHighC, watchdogEnabled, watchdogMinutes, diagnosticsEnabled, appTheme);
+                wheelC, ventLowC, ventMedC, ventHighC, watchdogEnabled, watchdogMinutes, watchdogOverride, diagnosticsEnabled, appTheme);
     }
 
     public ComfortConfig withAdjustedThreshold(int which, int delta) {
@@ -358,7 +369,7 @@ public final class ComfortConfig {
                     rearLeftPolicy, rearRightPolicy,
                     ventEnabled, cToF(vlC), cToF(vmC), cToF(vhC),
                     toastOnApply,
-                    hhC, hmC, hlC, wC, vlC, vmC, vhC, watchdogEnabled, watchdogMinutes, diagnosticsEnabled, appTheme);
+                    hhC, hmC, hlC, wC, vlC, vmC, vhC, watchdogEnabled, watchdogMinutes, watchdogOverride, diagnosticsEnabled, appTheme);
         }
 
         int hh = heatHighF, hm = heatMedF, hl = heatLowF, wf = wheelF;
@@ -414,7 +425,7 @@ public final class ComfortConfig {
                 passengerPolicy, passengerAutoDetect,
                 rearLeftPolicy, rearRightPolicy,
                 ventEnabled, vl, vm, vh,
-                toastOnApply).withWatchdog(watchdogEnabled, watchdogMinutes).withDiagnostics(diagnosticsEnabled).withAppTheme(appTheme);
+                toastOnApply).withWatchdog(watchdogEnabled, watchdogMinutes).withWatchdogOverride(watchdogOverride).withDiagnostics(diagnosticsEnabled).withAppTheme(appTheme);
     }
 
     public static String normPolicy(String p) {

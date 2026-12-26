@@ -4,6 +4,7 @@ Standalone Nemesis: extract the USB wrapper to a clean FAT32/exFAT stick.
 Install with Nemesis Manager while parked and Android is fully booted.
 Do not install alongside HMG-API Comfort or upstream comfort.gen5w.
 Use the separately generated HMG-API USB package on HMG-API.
-Remove any previous Comfort package explicitly before this clean test.
+For the same RC2 package ID, try a normal Nemesis update; back up settings first.
+Remove any other Comfort package explicitly before install.
 Nemesis manages APK registration and removal; preinstall refuses an
 already-installed Comfort APK.

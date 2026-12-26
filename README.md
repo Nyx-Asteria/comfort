@@ -6,13 +6,13 @@ A native Kia-style cabin comfort automation mod for **Hyundai, Kia, and Genesis 
 
 Automatically warms seats across three winter temperature tiers and switches the steering wheel heater on at its independent threshold, ventilates front seats across three summer cooling tiers, and gives you a native two-pane Kia-style dashboard right on your car's `1920×720` display.
 
-> **2.1.0-rc.2 functional test branch:** adds an experimental standalone Nemesis distribution alongside HMG-API. No hardware validation yet. See [RC1 test plan](RC1_TEST_PLAN.md). Stable 2.0.0 remains HMG-API-only.
+> **2.1.0-rc.3 functional test branch:** adds an experimental standalone Nemesis distribution alongside HMG-API. RC2 installed, launched, and reported live telemetry and initial climate operation on the owner’s 2022 K5 Gen5W_M. RC3 spacing/theme and watchdog adjustment verification remain pending. See [RC3 test notes](RC3_TEST_PLAN.md). Stable 2.0.0 remains HMG-API-only.
 
 ---
 
-## Nyx fork — 2.1.0-rc.2
+## Nyx fork — 2.1.0-rc.3
 
-Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstream 1.2.0 (stable SDK and vehicle-driven standby). Adds the optional version-1 projection threshold provider for compatible Nyx CarPlay Ultra builds; Comfort retains validation, persistence and automation. No new vehicle validation claimed. Upstream attribution and AGPL-3.0 license retained.
+Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstream 1.2.0 (stable SDK and vehicle-driven standby). Adds the optional version-1 projection threshold provider for compatible Nyx CarPlay Ultra builds; Comfort retains validation, persistence and automation. Full vehicle validation is not claimed. Upstream attribution and AGPL-3.0 license retained.
 
 ## Features
 
@@ -27,9 +27,9 @@ Based on upstream Comfort 1.1.11, with relevant HMG-API-only changes from upstre
   - **Front Passenger Policy** (`Off`, `-1 Step` gentler than driver, or `Match` driver) for both heating and cooling.
   - **Only When Passenger Detected** *(enabled by default)*: reads live Gen5W seat-occupancy classification & buckle sensors (`HSCAN.getOccupancy`, `SYS.getClassStatus`, `HSCAN.getAsstStBltSwSta`) so solo drives never heat or cool an empty passenger seat—and **automatically turns on passenger comfort mid-session** if a passenger sits down or buckles up after startup.
   - **Rear Heated Seats Policy** (`Off`, `-1 Step`, or `Match` up to 2 rear levels) on vehicles equipped with rear seat heaters.
-- **Optional Temperature Watchdog** — off by default; checks every 5 minutes (1–10 adjustable). Skips unchanged temperature; changed temperature evaluates exact target levels, modes and off, taking priority over manual levels when enabled. Initial startup, late boarding and bounded initial recovery remain independent.
+- **Optional Temperature Watchdog** — off by default; checks every 5 minutes (1–10 adjustable). Skips unchanged temperature by default; changed temperature evaluates exact target levels, modes and off. The separate opt-in Override manual changes setting also evaluates when temperature is unchanged, at the configured interval, not continuously. Initial startup, late boarding and bounded initial recovery remain independent.
 - **Opt-in diagnostics** — off by default. Comfort messages go to HMG-API Logs; export through its explicit problem-report workflow.
-- **Native-style interface** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and a simplified Advanced page with watchdog and three persistent application themes (Kia, Hyundai Light, Hyundai Dark). OEM SystemUI retains status-bar ownership. OEM background and typography are deferred. Launcher artwork uses an approved three-blade fan glyph with stock HMG-API day/night and disabled variants. Existing app identity and settings provider remain unchanged.
+- **Native-style interface** — six native Android pages, centered title, sidebar, live seat/wheel state, unit-aware threshold controls, and a simplified Advanced page with watchdog and four persistent application themes (Kia, Hyundai Light, Hyundai Dark, Genesis). OEM SystemUI retains status-bar ownership. OEM background and typography are deferred. Launcher artwork uses an approved three-blade fan glyph with stock HMG-API day/night and disabled variants. Existing app identity and settings provider remain unchanged.
 
 ---
 
@@ -47,19 +47,19 @@ Comfort supports [SPARK (Software Package Administration & Repository Kit)](http
 
 ## Installation
 
-RC2 Actions artifacts only; check SIGNING.txt before installing. The HMG-API transport requires HMG-API first:
+RC3 Actions artifacts only; check SIGNING.txt before installing. The HMG-API transport requires HMG-API first:
 
 | Release asset | Use |
 |---|---|
-| `hmgapi-comfort-v2.1.0-rc.2.zip` | Signed HMG-API mod |
-| `hmgapi-comfort-v2.1.0-rc.2-hmgapi-usb.zip` | Extract to FAT32/exFAT USB for HMG-API Updates |
+| `hmgapi-comfort-v2.1.0-rc.3.zip` | Signed HMG-API mod |
+| `hmgapi-comfort-v2.1.0-rc.3-hmgapi-usb.zip` | Extract to FAT32/exFAT USB for HMG-API Updates |
 
-1. Extract the USB archive so the drive contains `HMGAPI/updates/hmgapi-comfort-v2.1.0-rc.2.zip`.
+1. Extract the USB archive so the drive contains `HMGAPI/updates/hmgapi-comfort-v2.1.0-rc.3.zip`.
 2. Insert the drive, open HMG-API → Updates, install Comfort and apply changes.
 3. For migration from a different signing identity, back up settings before explicit removal; see [signing handoff](SIGNING_HANDOFF.md).
 4. Do not run competing automatic seat-heating packages concurrently.
 
-For standalone Nemesis, extract `hmgapi-comfort-v2.1.0-rc.2-nemesis-usb.zip` to the root of a clean USB drive, with `NEMESIS.data` and `packages/`. Install via Nemesis Manager while parked, after Android is booted. The raw `-nemesis-package.zip` is the corresponding local package (no Store approval required). The package refuses HMG-API coexistence and rejects a pre-existing Comfort APK before native installation. For RC2, explicitly remove the previous Comfort package first. See [RC2 installer fix](RC2_INSTALLATION_FIX.md). Do not overwrite another Comfort installation with a disposable-key artifact.
+For standalone Nemesis, extract `hmgapi-comfort-v2.1.0-rc.3-nemesis-usb.zip` to the root of a clean USB drive, with `NEMESIS.data` and `packages/`. Install via Nemesis Manager while parked, after Android is booted. The raw `-nemesis-package.zip` is the corresponding local package (no Store approval required). The package refuses HMG-API coexistence and rejects a pre-existing Comfort APK before native installation. RC2 owners may attempt a native update of the same package ID; native Nemesis removes the previous registered APK as part of its update. Settings preservation is covered by host tests, but not yet hardware verified. Back up settings first. If a different Comfort package remains, remove it explicitly. See [RC2 installer fix](RC2_INSTALLATION_FIX.md). Do not overwrite another Comfort installation with a disposable-key artifact.
 
 ---
 
